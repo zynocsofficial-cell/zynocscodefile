@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import { Section, SubdomainId } from '@/types';
+import { auditLogService } from '@/services/auditLogService';
+import type { CrmDeal } from '../../directors/apps/CrmApp';
 
 interface ContactProps {
   onNavigate?: (section: Section, subdomain?: SubdomainId) => void;
@@ -75,10 +77,93 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
     e.preventDefault();
     setFormState('submitting');
     
-    // Simulate high-speed enterprise ingestion
+    try {
+      const dealCompany = company.trim() || (name.trim() ? `${name.trim()}` : 'Inbound Enterprise Lead');
+      const cleanMessage = message.trim();
+      const summaryExcerpt = cleanMessage ? (cleanMessage.length > 50 ? `${cleanMessage.slice(0, 48)}...` : cleanMessage) : 'Enterprise Architecture Scoping';
+      const dealTitle = `${selectedService}: ${summaryExcerpt}`;
+
+      // 1. Create Inbound Lead for CRM Pipeline
+      const newDeal: CrmDeal = {
+        id: `lead-${Date.now()}`,
+        company: dealCompany,
+        title: dealTitle,
+        amount: 25.0, // Default $25,000 architecture engagement baseline
+        stage: 'lead',
+        probability: 10,
+        date: 'Today',
+        assignee: 'MK',
+        avatarColor: 'bg-[#155e75] text-[#cffafe]',
+        assigneeColor: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30',
+        isHot: true
+      };
+
+      // Ingest into CRM storage
+      const existingPipelineStr = localStorage.getItem('zynocs_crm_pipeline_v6');
+      const existingDeals: CrmDeal[] = existingPipelineStr ? JSON.parse(existingPipelineStr) : [];
+      const updatedDeals = [newDeal, ...existingDeals];
+      localStorage.setItem('zynocs_crm_pipeline_v6', JSON.stringify(updatedDeals));
+
+      // 2. Ingest into Corporate Contacts Directory
+      const existingContactsStr = localStorage.getItem('zynocs_contacts_v4');
+      const existingContacts = existingContactsStr ? JSON.parse(existingContactsStr) : [];
+      const newContact = {
+        id: `contact-${Date.now()}`,
+        name: name.trim() || 'Inbound Prospect',
+        title: 'Enterprise Client Stakeholder',
+        company: dealCompany,
+        email: email.trim(),
+        phone: 'Intake via Web Form',
+        category: 'Client',
+        starred: true
+      };
+      localStorage.setItem('zynocs_contacts_v4', JSON.stringify([newContact, ...existingContacts]));
+
+      // 3. Record in Cryptographic Audit Log & WAL
+      auditLogService.logAction({
+        actor: {
+          name: name.trim() || 'Inbound Enterprise Lead',
+          email: email.trim() || 'inbound@zynocs.com',
+          role: 'Prospective Client',
+          department: 'Public Web Intake',
+          avatarInitials: (name.trim() || 'IP').slice(0, 2).toUpperCase()
+        },
+        category: 'CRM_PIPELINE',
+        action: 'DEAL_CREATED',
+        entity: `CrmDeal #${dealCompany}`,
+        summary: `Inbound Project Intake from ${name.trim()} (${dealCompany}) for '${selectedService}' ($25,000 pipeline value in Lead stage)`,
+        details: {
+          service: selectedService,
+          ndaRequested,
+          email: email.trim(),
+          message: cleanMessage,
+          stage: 'lead',
+          assignedTo: 'Mohammed Khaja Moinuddin (MK)'
+        },
+        node: 'zynocs.com',
+        severity: 'SUCCESS'
+      });
+
+      // 4. Dispatch real-time cross-app broadcast events
+      window.dispatchEvent(new Event('zynocs-crm-updated'));
+      window.dispatchEvent(new Event('storage'));
+
+      // 5. Transmit to backend API to bridge cross-subdomain & Incognito barriers
+      try {
+        fetch('/api/crm/leads', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newDeal)
+        }).catch((err) => console.warn('Backend API leads sync:', err));
+      } catch (_) {}
+    } catch (err) {
+      console.error('Failed to ingest inbound lead into CRM pipeline:', err);
+    }
+
+    // High-speed enterprise transition
     setTimeout(() => {
       setFormState('success');
-    }, 1200);
+    }, 1000);
   };
 
   const handleReset = () => {

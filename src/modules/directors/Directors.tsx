@@ -315,8 +315,12 @@ export const Directors: React.FC<DirectorsProps> = ({
       } catch {}
     };
     window.addEventListener('storage', refreshData);
+    window.addEventListener('zynocs-crm-updated', refreshData);
     refreshData();
-    return () => window.removeEventListener('storage', refreshData);
+    return () => {
+      window.removeEventListener('storage', refreshData);
+      window.removeEventListener('zynocs-crm-updated', refreshData);
+    };
   }, [selectedApp]);
 
   const totalPipeline = crmDeals
@@ -417,41 +421,19 @@ export const Directors: React.FC<DirectorsProps> = ({
   const APPS_LIST: AppMeta[] = [
     {
       id: 'dashboard',
-      name: 'Executive Dashboard & Telemetry',
+      name: 'Dashboard',
       category: 'Enterprise Management',
       description: 'Real-time executive performance metrics, deal pipeline, treasury reserves, active contracts, and board voting resolutions.',
-      badge: 'Executive Cockpit',
+      badge: '',
       badgeColor: 'bg-cyan-950/60 text-cyan-400 border-cyan-500/30',
       icon: LayoutDashboard,
       iconColor: 'text-cyan-400',
       iconBg: 'bg-cyan-950/50 border-cyan-500/30 shadow-cyan-500/10'
     },
     {
-      id: 'profile',
-      name: 'Director Profile & Settings',
-      category: 'Enterprise Management',
-      description: 'Manage executive boardroom dossier, public legal identity, active session security, and corporate credentials.',
-      badge: 'Profile & Settings',
-      badgeColor: 'bg-cyan-950/60 text-cyan-400 border-cyan-500/30',
-      icon: Settings,
-      iconColor: 'text-cyan-400',
-      iconBg: 'bg-cyan-950/50 border-cyan-500/30 shadow-cyan-500/10'
-    },
-    {
-      id: 'logs',
-      name: 'Enterprise Activity Logs',
-      category: 'Enterprise Management',
-      description: 'Immutable, tamper-evident real-time audit ledger tracking every action, lead stage change, financial settlement, and employee event across all corporate roles.',
-      badge: 'Live WAL Audit (Immutable)',
-      badgeColor: 'bg-emerald-950/60 text-emerald-400 border-emerald-500/30',
-      icon: ScrollText,
-      iconColor: 'text-emerald-400',
-      iconBg: 'bg-emerald-950/50 border-emerald-500/30 shadow-emerald-500/10'
-    },
-    {
       id: 'crm',
       name: 'Enterprise CRM & Pipeline',
-      category: 'Sales & Client Acquisition',
+      category: 'Enterprise Management',
       description: 'Manage high-ticket enterprise client accounts, interactive drag-and-drop pipeline stages, win probabilities, and revenue forecasting.',
       badge: 'Active CRM',
       badgeColor: 'bg-emerald-950/60 text-emerald-400 border-emerald-500/30',
@@ -462,7 +444,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     {
       id: 'documents',
       name: 'Corporate Documents Vault',
-      category: 'Legal & Board Governance',
+      category: 'Enterprise Management',
       description: 'Encrypted document vault containing executed Board resolutions, bilateral NDAs, SOC2 compliance reports, and audited financials.',
       badge: 'AES-256 Vault',
       badgeColor: 'bg-purple-950/60 text-purple-400 border-purple-500/30',
@@ -473,7 +455,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     {
       id: 'meetings',
       name: 'Executive Meetings & Calendar',
-      category: 'Executive Governance & Scheduling',
+      category: 'Enterprise Management',
       description: 'Schedule Board of Directors assemblies, verify quorum authorization, sync Google/Outlook calendars, and launch encrypted video bridges.',
       badge: 'Encrypted WebRTC',
       badgeColor: 'bg-indigo-950/60 text-indigo-400 border-indigo-500/30',
@@ -484,7 +466,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     {
       id: 'contacts',
       name: 'Corporate Contacts Directory',
-      category: 'Organization & Stakeholders',
+      category: 'Enterprise Management',
       description: 'Central address book for enterprise client executives, board members, key vendors, and technology partners.',
       badge: 'Address Book',
       badgeColor: 'bg-blue-950/60 text-blue-400 border-blue-500/30',
@@ -495,7 +477,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     {
       id: 'employees',
       name: 'Employees & Workforce Directory',
-      category: 'Human Resources & Personnel',
+      category: 'Enterprise Management',
       description: 'Manage staff profiles, department assignments, compensation tiers, and workforce employment status.',
       badge: 'Workforce Roster',
       badgeColor: 'bg-emerald-950/60 text-emerald-400 border-emerald-500/30',
@@ -506,7 +488,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     {
       id: 'access_control',
       name: 'Access Control & IAM Security',
-      category: 'Security & User Clearance',
+      category: 'Enterprise Management',
       description: 'Centralized RBAC permissions, active session token monitoring, 2FA compliance audit, and instant session revocation.',
       badge: 'Zero-Trust IAM',
       badgeColor: 'bg-violet-950/60 text-violet-400 border-violet-500/30',
@@ -517,7 +499,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     {
       id: 'helpdesk',
       name: 'Help Desk & Support Escalations',
-      category: 'Client Support & Incidents',
+      category: 'Enterprise Management',
       description: 'Incident dispatch, SLA response monitoring, client escalation tickets, and infrastructure resolution tracking.',
       badge: 'Support Desk',
       badgeColor: 'bg-rose-950/60 text-rose-400 border-rose-500/30',
@@ -528,7 +510,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     {
       id: 'tasks',
       name: 'Tasks & Sprint Delivery Kanban',
-      category: 'Product & Agile Execution',
+      category: 'Enterprise Management',
       description: 'Sprint planning board, engineering blocker tracking, story point velocity, and executive delivery roadmaps.',
       badge: 'Agile Kanban',
       badgeColor: 'bg-orange-950/60 text-orange-400 border-orange-500/30',
@@ -539,7 +521,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     {
       id: 'code_repos',
       name: 'Code Repositories & CI/CD',
-      category: 'Engineering & Source Code',
+      category: 'Enterprise Management',
       description: 'Git monorepo tracking, latest commits, branch release status, CI/CD pipelines, and container deployment registry.',
       badge: 'Git Repos (4)',
       badgeColor: 'bg-sky-950/60 text-sky-400 border-sky-500/30',
@@ -550,7 +532,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     {
       id: 'accounts',
       name: 'Corporate Accounts & Treasury',
-      category: 'Finance & Ledger',
+      category: 'Enterprise Management',
       description: 'Cash flow telemetry, accounts receivable, client ACH billing, vendor CapEx payments, and tax audit readiness.',
       badge: 'Treasury Ledger',
       badgeColor: 'bg-emerald-950/60 text-emerald-400 border-emerald-500/30',
@@ -561,7 +543,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     {
       id: 'architecture',
       name: 'System Architecture & Designs',
-      category: 'Infrastructure & Security',
+      category: 'Enterprise Management',
       description: 'Complete interactive system security hierarchy, PostgreSQL 18 data schema, DNS topology, and UI design tokens.',
       badge: 'Interactive Spec',
       badgeColor: 'bg-cyan-950/60 text-cyan-400 border-cyan-500/30',
@@ -572,7 +554,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     {
       id: 'links',
       name: 'Important Links Launchpad',
-      category: 'Operations & Cloud Tools',
+      category: 'Enterprise Management',
       description: 'Manually add, name, categorize, and launch internal console URLs like AWS, GitHub, Figma, and database portals.',
       badge: 'Launchpad',
       badgeColor: 'bg-amber-950/60 text-amber-400 border-amber-500/30',
@@ -583,13 +565,35 @@ export const Directors: React.FC<DirectorsProps> = ({
     {
       id: 'roles_preview',
       name: 'Role & Position Previewer',
-      category: 'RBAC & Personnel Simulator',
+      category: 'Enterprise Management',
       description: 'Audit and preview live user dashboards for Clients, Engineers, HR, Finance, Project Managers, and Partners.',
       badge: 'Live Simulator (8 Roles)',
       badgeColor: 'bg-fuchsia-950/60 text-fuchsia-400 border-fuchsia-500/30',
       icon: Eye,
       iconColor: 'text-fuchsia-400',
       iconBg: 'bg-fuchsia-950/50 border-fuchsia-500/30 shadow-fuchsia-500/10'
+    },
+    {
+      id: 'logs',
+      name: 'Activity Log',
+      category: 'Enterprise Management',
+      description: 'Immutable, tamper-evident real-time audit ledger tracking every action, lead stage change, financial settlement, and employee event across all corporate roles.',
+      badge: '',
+      badgeColor: 'bg-emerald-950/60 text-emerald-400 border-emerald-500/30',
+      icon: ScrollText,
+      iconColor: 'text-emerald-400',
+      iconBg: 'bg-emerald-950/50 border-emerald-500/30 shadow-emerald-500/10'
+    },
+    {
+      id: 'profile',
+      name: 'Profile & Settings',
+      category: 'Enterprise Management',
+      description: 'Manage executive boardroom dossier, public legal identity, active session security, and corporate credentials.',
+      badge: '',
+      badgeColor: 'bg-cyan-950/60 text-cyan-400 border-cyan-500/30',
+      icon: Settings,
+      iconColor: 'text-cyan-400',
+      iconBg: 'bg-cyan-950/50 border-cyan-500/30 shadow-cyan-500/10'
     },
     {
       id: 'freelancers',
@@ -948,9 +952,13 @@ export const Directors: React.FC<DirectorsProps> = ({
                           </div>
 
                           {/* Small Badge / Category Tag */}
-                          <span className="text-[10px] font-mono text-slate-400 group-hover:text-cyan-400/90 block truncate max-w-full">
-                            {app.badge}
-                          </span>
+                          {app.badge ? (
+                            <span className="text-[10px] font-mono text-slate-400 group-hover:text-cyan-400/90 block truncate max-w-full">
+                              {app.badge}
+                            </span>
+                          ) : (
+                            <span className="h-3.5 block" />
+                          )}
                         </SpotlightCard>
                       ))}
                     </div>

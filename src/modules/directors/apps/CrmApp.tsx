@@ -139,6 +139,72 @@ export const CrmApp: React.FC = () => {
   const [newAssignee, setNewAssignee] = useState('MK');
   const [newIsHot, setNewIsHot] = useState(false);
 
+  // Listen for real-time external updates (e.g. from public Contact form, backend API, or other tabs)
+  useEffect(() => {
+    let isMounted = true;
+
+    const handleSync = () => {
+      try {
+        const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          setDeals((prev) => {
+            if (JSON.stringify(prev) === saved) return prev;
+            return parsed;
+          });
+        }
+      } catch (e) {
+        console.error('Failed to sync CRM deals from storage:', e);
+      }
+    };
+
+    const fetchBackendLeads = async () => {
+      try {
+        const res = await fetch('/api/crm/leads');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.success && Array.isArray(data.deals) && data.deals.length > 0) {
+          if (!isMounted) return;
+          setDeals((prev) => {
+            const map = new Map<string, CrmDeal>();
+            // Server deals come first
+            data.deals.forEach((d: CrmDeal) => map.set(d.id, d));
+            prev.forEach((d: CrmDeal) => {
+              if (!map.has(d.id)) map.set(d.id, d);
+            });
+            const merged = Array.from(map.values());
+            if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
+            try {
+              localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(merged));
+              window.dispatchEvent(new Event('zynocs-crm-updated'));
+            } catch (_) {}
+            return merged;
+          });
+        }
+      } catch (_) {
+        // Fallback silently if offline
+      }
+    };
+
+    // Initial fetch
+    fetchBackendLeads();
+
+    window.addEventListener('storage', handleSync);
+    window.addEventListener('zynocs-crm-updated', handleSync);
+    window.addEventListener('focus', fetchBackendLeads);
+
+    // Poll every 3 seconds while CrmApp is mounted to bridge Incognito and cross-subdomain windows
+    const pollId = setInterval(fetchBackendLeads, 3000);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener('storage', handleSync);
+      window.removeEventListener('zynocs-crm-updated', handleSync);
+      window.removeEventListener('focus', fetchBackendLeads);
+      clearInterval(pollId);
+    };
+  }, []);
+
   // Save to localStorage
   useEffect(() => {
     try {

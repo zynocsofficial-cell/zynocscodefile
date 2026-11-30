@@ -23,6 +23,35 @@ export const pool = new Pool(
       }
 );
 
+// Shared in-memory deal store across all subdomains & browsers
+let sharedCrmDeals: any[] = [];
+let crmTableInitialized = false;
+
+async function initCrmTable() {
+  if (crmTableInitialized) return;
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS crm_deals (
+        id VARCHAR(100) PRIMARY KEY,
+        company VARCHAR(255) NOT NULL,
+        title VARCHAR(500) NOT NULL,
+        amount NUMERIC(10, 2) NOT NULL DEFAULT 25.0,
+        stage VARCHAR(50) NOT NULL DEFAULT 'lead',
+        probability INT NOT NULL DEFAULT 10,
+        date VARCHAR(100) NOT NULL DEFAULT 'Today',
+        assignee VARCHAR(100) NOT NULL DEFAULT 'MK',
+        avatar_color VARCHAR(100),
+        assignee_color VARCHAR(100),
+        is_hot BOOLEAN DEFAULT true,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+      );
+    `);
+    crmTableInitialized = true;
+  } catch (e) {
+    // Graceful in-memory fallback
+  }
+}
+
 export const parseBody = (req: IncomingMessage): Promise<any> => {
   return new Promise((resolve, reject) => {
     let data = '';
@@ -212,6 +241,106 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ error: 'Authentication service error', details: err?.message || 'Error' }));
       return true;
+    }
+  }
+
+  // 4. CRM Pipeline & Leads Ingestion API (Cross-Subdomain & Incognito Shared)
+  if (pathname === '/api/crm/leads') {
+    if (req.method === 'POST') {
+      try {
+        const deal = await parseBody(req);
+        if (!deal || !deal.id) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: 'Valid deal payload required.' }));
+          return true;
+        }
+
+        // Add or update in shared memory
+        const idx = sharedCrmDeals.findIndex((d: any) => d.id === deal.id);
+        if (idx >= 0) {
+          sharedCrmDeals[idx] = deal;
+        } else {
+          sharedCrmDeals.unshift(deal);
+        }
+
+        // Persist to PostgreSQL if pool connected
+        try {
+          await initCrmTable();
+          await pool.query(`
+            INSERT INTO crm_deals (id, company, title, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            ON CONFLICT (id) DO UPDATE SET
+              stage = EXCLUDED.stage,
+              amount = EXCLUDED.amount,
+              probability = EXCLUDED.probability,
+              is_hot = EXCLUDED.is_hot;
+          `, [
+            deal.id,
+            deal.company || 'Inbound Enterprise Lead',
+            deal.title || 'Architectural Scoping',
+            deal.amount || 25.0,
+            deal.stage || 'lead',
+            deal.probability || 10,
+            deal.date || 'Today',
+            deal.assignee || 'MK',
+            deal.avatarColor || '',
+            deal.assigneeColor || '',
+            Boolean(deal.isHot)
+          ]);
+        } catch (_) {}
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, deal, count: sharedCrmDeals.length }));
+        return true;
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Failed to save deal', details: err?.message }));
+        return true;
+      }
+    }
+
+    if (req.method === 'GET') {
+      try {
+        let deals = [...sharedCrmDeals];
+        try {
+          await initCrmTable();
+          const dbRes = await pool.query('SELECT * FROM crm_deals ORDER BY created_at DESC');
+          if (dbRes.rows.length > 0) {
+            const dbDeals = dbRes.rows.map((r: any) => ({
+              id: r.id,
+              company: r.company,
+              title: r.title,
+              amount: parseFloat(r.amount),
+              stage: r.stage,
+              probability: r.probability,
+              date: r.date,
+              assignee: r.assignee,
+              avatarColor: r.avatar_color,
+              assigneeColor: r.assignee_color,
+              isHot: r.is_hot
+            }));
+
+            // Merge uniquely by ID
+            const map = new Map();
+            for (const d of [...deals, ...dbDeals]) {
+              if (!map.has(d.id)) map.set(d.id, d);
+            }
+            deals = Array.from(map.values());
+            sharedCrmDeals = deals;
+          }
+        } catch (_) {}
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, deals }));
+        return true;
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Failed to fetch deals', details: err?.message }));
+        return true;
+      }
     }
   }
 
