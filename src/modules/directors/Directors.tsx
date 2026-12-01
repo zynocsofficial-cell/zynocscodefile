@@ -753,14 +753,14 @@ export const Directors: React.FC<DirectorsProps> = ({
       <main className="flex-1 h-screen overflow-y-auto min-w-0 flex flex-col transition-all duration-300">
         
         {/* Top Header Bar */}
-        <header className="sticky top-0 z-30 bg-[#020617]/90 backdrop-blur-md border-b border-slate-800/80 px-6 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            {/* Arrow in small circle: Click to show/restore sidebar when hidden */}
+        <header className="sticky top-0 z-30 bg-[#020617]/90 backdrop-blur-md border-b border-slate-800/80 px-3 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            {/* Arrow in small circle: Click to show/restore desktop sidebar when hidden */}
             {sidebarCollapsed && (
               <button
                 onClick={() => setSidebarCollapsed(false)}
                 title="Show sidebar"
-                className="w-7 h-7 rounded-full bg-slate-900 hover:bg-cyan-950/80 border border-slate-700/80 hover:border-cyan-500/50 text-slate-300 hover:text-cyan-300 flex items-center justify-center transition-all shadow-md cursor-pointer group shrink-0 animate-fade-in"
+                className="hidden md:flex w-7 h-7 rounded-full bg-slate-900 hover:bg-cyan-950/80 border border-slate-700/80 hover:border-cyan-500/50 text-slate-300 hover:text-cyan-300 items-center justify-center transition-all shadow-md cursor-pointer group shrink-0 animate-fade-in"
               >
                 <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
               </button>
@@ -768,7 +768,7 @@ export const Directors: React.FC<DirectorsProps> = ({
 
             <button
               onClick={() => setMobileMenuOpen(true)}
-              className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 md:hidden"
+              className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 md:hidden shrink-0"
             >
               <Menu className="w-4 h-4" />
             </button>
@@ -777,28 +777,28 @@ export const Directors: React.FC<DirectorsProps> = ({
             {selectedApp !== null && (
               <button
                 onClick={() => setSelectedApp(null)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold border border-slate-800 hover:border-slate-700 transition-all group cursor-pointer shadow-sm"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold border border-slate-800 hover:border-slate-700 transition-all group cursor-pointer shadow-sm shrink-0"
                 title="Back to All Apps"
               >
                 <ArrowLeft className="w-3.5 h-3.5 text-cyan-400 group-hover:-translate-x-0.5 transition-transform" />
-                <span>Back to Apps</span>
+                <span className="hidden sm:inline">Back to Apps</span>
               </button>
             )}
 
             {/* Breadcrumb Navigation */}
-            <div className="flex items-center gap-2 text-xs font-mono">
-              <span className="text-slate-500">Directors</span>
-              <span className="text-slate-600">/</span>
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-mono min-w-0 truncate">
+              <span className="text-slate-500 hidden sm:inline">Directors</span>
+              <span className="text-slate-600 hidden sm:inline">/</span>
               <button 
                 onClick={() => setSelectedApp(null)}
-                className={`${selectedApp === null ? 'text-cyan-400 font-bold' : 'text-slate-400 hover:text-white'}`}
+                className={`hidden sm:inline ${selectedApp === null ? 'text-cyan-400 font-bold' : 'text-slate-400 hover:text-white'}`}
               >
                 Apps
               </button>
               {selectedApp !== null && (
                 <>
-                  <span className="text-slate-600">/</span>
-                  <span className="text-cyan-300 font-bold">
+                  <span className="text-slate-600 hidden sm:inline">/</span>
+                  <span className="text-cyan-300 font-bold truncate">
                     {APPS_LIST.find(a => a.id === selectedApp)?.name}
                   </span>
                 </>
@@ -806,7 +806,7 @@ export const Directors: React.FC<DirectorsProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {/* Live Telemetry Status Pill for Dashboard */}
             {selectedApp === 'dashboard' && (
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/70 border border-slate-800 text-[11px] font-mono text-slate-400">
@@ -818,7 +818,7 @@ export const Directors: React.FC<DirectorsProps> = ({
             {/* Enhanced Executive Profile & Settings Button */}
             <button
               onClick={() => setSelectedApp('profile')}
-              className={`group flex items-center gap-3 px-3.5 py-2 rounded-2xl border transition-all duration-200 shadow-sm cursor-pointer ${
+              className={`group flex items-center gap-2 sm:gap-3 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl border transition-all duration-200 shadow-sm cursor-pointer ${
                 selectedApp === 'profile'
                   ? 'bg-cyan-500/15 border-cyan-500/50 text-white shadow-cyan-500/10 shadow-lg ring-1 ring-cyan-500/30'
                   : 'bg-slate-900/90 hover:bg-slate-800/90 border-slate-800 hover:border-slate-700 text-slate-200'
@@ -832,7 +832,7 @@ export const Directors: React.FC<DirectorsProps> = ({
                 <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-950 animate-pulse" />
               </div>
 
-              <div className="flex flex-col text-left">
+              <div className="hidden sm:flex flex-col text-left">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors">
                     Profile & Settings
@@ -848,7 +848,7 @@ export const Directors: React.FC<DirectorsProps> = ({
         </header>
 
         {/* Content Body Container */}
-        <div className="p-6 sm:p-8 lg:p-10 space-y-8 flex-1">
+        <div className="p-3.5 sm:p-6 lg:p-10 space-y-6 sm:space-y-8 flex-1">
           
           {/* ========================================================================= */}
           {/* VIEW A: EXECUTIVE REVENUE & PIPELINE COCKPIT (Primary Dashboard App) */}

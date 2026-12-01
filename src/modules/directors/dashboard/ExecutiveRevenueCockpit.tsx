@@ -33,6 +33,11 @@ import {
   Inbox
 } from 'lucide-react';
 import { auditLogService } from '@/services/auditLogService';
+import {
+  fetchAndMergeBackendDeals,
+  upsertDealToBackend,
+  writeLocalDeals
+} from '@/services/crmSyncService';
 
 export type StageId = 'lead' | 'qualified' | 'proposal' | 'negotiation' | 'won' | 'lost';
 
@@ -141,8 +146,10 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
     return [];
   });
 
-  // Sync with localStorage & custom events from CrmApp / Directors
+  // Sync with localStorage, backend API & custom events from CrmApp / Directors
   useEffect(() => {
+    let isMounted = true;
+
     const handleSync = () => {
       try {
         const saved = localStorage.getItem(STORAGE_CRM_KEY);
@@ -156,22 +163,35 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
       }
     };
 
+    const syncFromServer = async () => {
+      try {
+        const saved = localStorage.getItem(STORAGE_CRM_KEY);
+        const current = saved ? JSON.parse(saved) : [];
+        const merged = await fetchAndMergeBackendDeals(current);
+        if (merged && isMounted) {
+          setDeals(merged);
+        }
+      } catch (_) {}
+    };
+
+    syncFromServer();
     window.addEventListener('storage', handleSync);
     window.addEventListener('zynocs-crm-updated', handleSync);
+    window.addEventListener('focus', syncFromServer);
     return () => {
+      isMounted = false;
       window.removeEventListener('storage', handleSync);
       window.removeEventListener('zynocs-crm-updated', handleSync);
+      window.removeEventListener('focus', syncFromServer);
     };
   }, []);
 
-  // Persist helper that also broadcasts to other tabs/modules
-  const persistDeals = (updated: CrmDeal[]) => {
+  // Persist helper that also broadcasts to other tabs/modules and backend API
+  const persistDeals = (updated: CrmDeal[], changedDeal?: CrmDeal) => {
     setDeals(updated);
-    try {
-      localStorage.setItem(STORAGE_CRM_KEY, JSON.stringify(updated));
-      window.dispatchEvent(new Event('zynocs-crm-updated'));
-    } catch (e) {
-      console.error('Failed to save CRM deals:', e);
+    writeLocalDeals(updated, true);
+    if (changedDeal) {
+      void upsertDealToBackend(changedDeal);
     }
   };
 
@@ -531,7 +551,8 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
       return d;
     });
 
-    persistDeals(updated);
+    const changedDeal = updated.find(d => d.id === dealId);
+    persistDeals(updated, changedDeal);
 
     auditLogService.logAction({
       actor: {
@@ -574,7 +595,8 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
       return d;
     });
 
-    persistDeals(updated);
+    const changedDeal = updated.find(d => d.id === dealId);
+    persistDeals(updated, changedDeal);
   };
 
   // Handler: Create New Deal
@@ -609,7 +631,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
     };
 
     const updated = [newDealItem, ...deals];
-    persistDeals(updated);
+    persistDeals(updated, newDealItem);
 
     auditLogService.logAction({
       actor: {

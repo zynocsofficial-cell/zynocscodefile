@@ -25,6 +25,7 @@ export const pool = new Pool(
 
 // Shared in-memory deal store across all subdomains & browsers
 let sharedCrmDeals: any[] = [];
+const deletedCrmDealIds = new Set<string>();
 let crmTableInitialized = false;
 
 async function initCrmTable() {
@@ -75,7 +76,7 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
 
   // CORS headers
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
@@ -246,7 +247,7 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
 
   // 4. CRM Pipeline & Leads Ingestion API (Cross-Subdomain & Incognito Shared)
   if (pathname === '/api/crm/leads') {
-    if (req.method === 'POST') {
+    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
       try {
         const deal = await parseBody(req);
         if (!deal || !deal.id) {
@@ -256,10 +257,12 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
           return true;
         }
 
+        deletedCrmDealIds.delete(deal.id);
+
         // Add or update in shared memory
         const idx = sharedCrmDeals.findIndex((d: any) => d.id === deal.id);
         if (idx >= 0) {
-          sharedCrmDeals[idx] = deal;
+          sharedCrmDeals[idx] = { ...sharedCrmDeals[idx], ...deal };
         } else {
           sharedCrmDeals.unshift(deal);
         }
@@ -271,17 +274,23 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
             INSERT INTO crm_deals (id, company, title, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             ON CONFLICT (id) DO UPDATE SET
+              company = EXCLUDED.company,
+              title = EXCLUDED.title,
               stage = EXCLUDED.stage,
               amount = EXCLUDED.amount,
               probability = EXCLUDED.probability,
+              date = EXCLUDED.date,
+              assignee = EXCLUDED.assignee,
+              avatar_color = EXCLUDED.avatar_color,
+              assignee_color = EXCLUDED.assignee_color,
               is_hot = EXCLUDED.is_hot;
           `, [
             deal.id,
             deal.company || 'Inbound Enterprise Lead',
             deal.title || 'Architectural Scoping',
-            deal.amount || 25.0,
+            deal.amount ?? 25.0,
             deal.stage || 'lead',
-            deal.probability || 10,
+            deal.probability ?? 10,
             deal.date || 'Today',
             deal.assignee || 'MK',
             deal.avatarColor || '',
@@ -297,6 +306,39 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
         res.statusCode = 500;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ error: 'Failed to save deal', details: err?.message }));
+        return true;
+      }
+    }
+
+    if (req.method === 'DELETE') {
+      try {
+        let dealId = url.searchParams.get('id');
+        if (!dealId) {
+          const body = await parseBody(req).catch(() => ({}));
+          dealId = body?.id;
+        }
+        if (!dealId) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: 'Deal id is required.' }));
+          return true;
+        }
+
+        deletedCrmDealIds.add(dealId);
+        sharedCrmDeals = sharedCrmDeals.filter((d: any) => d.id !== dealId);
+
+        try {
+          await initCrmTable();
+          await pool.query('DELETE FROM crm_deals WHERE id = $1', [dealId]);
+        } catch (_) {}
+
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, id: dealId }));
+        return true;
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Failed to delete deal', details: err?.message }));
         return true;
       }
     }
@@ -322,10 +364,10 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
               isHot: r.is_hot
             }));
 
-            // Merge uniquely by ID
+            // Merge uniquely by ID, preferring sharedCrmDeals if present and not deleted
             const map = new Map();
             for (const d of [...deals, ...dbDeals]) {
-              if (!map.has(d.id)) map.set(d.id, d);
+              if (!deletedCrmDealIds.has(d.id) && !map.has(d.id)) map.set(d.id, d);
             }
             deals = Array.from(map.values());
             sharedCrmDeals = deals;
@@ -333,7 +375,11 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
         } catch (_) {}
 
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: true, deals }));
+        res.end(JSON.stringify({
+          success: true,
+          deals,
+          deletedIds: Array.from(deletedCrmDealIds)
+        }));
         return true;
       } catch (err: any) {
         res.statusCode = 500;

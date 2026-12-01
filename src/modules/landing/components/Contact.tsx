@@ -29,6 +29,7 @@ import {
 import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import { Section, SubdomainId } from '@/types';
 import { auditLogService } from '@/services/auditLogService';
+import { readLocalDeals, upsertDealToBackend, writeLocalDeals } from '@/services/crmSyncService';
 import type { CrmDeal } from '../../directors/apps/CrmApp';
 
 interface ContactProps {
@@ -98,11 +99,11 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
         isHot: true
       };
 
-      // Ingest into CRM storage
-      const existingPipelineStr = localStorage.getItem('zynocs_crm_pipeline_v6');
-      const existingDeals: CrmDeal[] = existingPipelineStr ? JSON.parse(existingPipelineStr) : [];
+      // Ingest into CRM storage & backend API
+      const existingDeals = readLocalDeals<CrmDeal>();
       const updatedDeals = [newDeal, ...existingDeals];
-      localStorage.setItem('zynocs_crm_pipeline_v6', JSON.stringify(updatedDeals));
+      writeLocalDeals(updatedDeals, true);
+      void upsertDealToBackend(newDeal);
 
       // 2. Ingest into Corporate Contacts Directory
       const existingContactsStr = localStorage.getItem('zynocs_contacts_v4');
@@ -144,18 +145,8 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
         severity: 'SUCCESS'
       });
 
-      // 4. Dispatch real-time cross-app broadcast events
-      window.dispatchEvent(new Event('zynocs-crm-updated'));
+      // 4. Broadcast storage update across listeners
       window.dispatchEvent(new Event('storage'));
-
-      // 5. Transmit to backend API to bridge cross-subdomain & Incognito barriers
-      try {
-        fetch('/api/crm/leads', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(newDeal)
-        }).catch((err) => console.warn('Backend API leads sync:', err));
-      } catch (_) {}
     } catch (err) {
       console.error('Failed to ingest inbound lead into CRM pipeline:', err);
     }

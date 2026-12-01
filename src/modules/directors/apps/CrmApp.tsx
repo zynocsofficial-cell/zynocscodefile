@@ -17,9 +17,19 @@ import {
   Building2,
   Calendar,
   Sparkles,
-  XCircle
+  XCircle,
+  ChevronDown
 } from 'lucide-react';
 import { auditLogService } from '@/services/auditLogService';
+import {
+  CRM_STORAGE_KEY,
+  CRM_UPDATED_EVENT,
+  deleteDealFromBackend,
+  fetchAndMergeBackendDeals,
+  readLocalDeals,
+  upsertDealToBackend,
+  writeLocalDeals
+} from '@/services/crmSyncService';
 
 export type StageId = 'lead' | 'qualified' | 'proposal' | 'negotiation' | 'won' | 'lost';
 
@@ -111,17 +121,15 @@ const AnimatedAmount: React.FC<{
 
 export const CrmApp: React.FC = () => {
   const [deals, setDeals] = useState<CrmDeal[]>(() => {
-    try {
-      const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.error('Failed to load CRM deals from storage:', e);
-    }
-    return INITIAL_DEALS;
+    const saved = readLocalDeals<CrmDeal>();
+    return saved.length > 0 ? saved : INITIAL_DEALS;
   });
+  const dealsRef = useRef<CrmDeal[]>(deals);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAssignee, setSelectedAssignee] = useState<string>('all');
+  const [mobileStageFilter, setMobileStageFilter] = useState<StageId | 'all'>('all');
+  const [expandedStageCardId, setExpandedStageCardId] = useState<string | null>(null);
   
   // Drag and Drop States
   const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
@@ -145,11 +153,12 @@ export const CrmApp: React.FC = () => {
 
     const handleSync = () => {
       try {
-        const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
+        const saved = localStorage.getItem(CRM_STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
           setDeals((prev) => {
             if (JSON.stringify(prev) === saved) return prev;
+            dealsRef.current = parsed;
             return parsed;
           });
         }
@@ -159,30 +168,10 @@ export const CrmApp: React.FC = () => {
     };
 
     const fetchBackendLeads = async () => {
-      try {
-        const res = await fetch('/api/crm/leads');
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data.success && Array.isArray(data.deals) && data.deals.length > 0) {
-          if (!isMounted) return;
-          setDeals((prev) => {
-            const map = new Map<string, CrmDeal>();
-            // Server deals come first
-            data.deals.forEach((d: CrmDeal) => map.set(d.id, d));
-            prev.forEach((d: CrmDeal) => {
-              if (!map.has(d.id)) map.set(d.id, d);
-            });
-            const merged = Array.from(map.values());
-            if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
-            try {
-              localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(merged));
-              window.dispatchEvent(new Event('zynocs-crm-updated'));
-            } catch (_) {}
-            return merged;
-          });
-        }
-      } catch (_) {
-        // Fallback silently if offline
+      const merged = await fetchAndMergeBackendDeals(dealsRef.current);
+      if (merged && isMounted) {
+        dealsRef.current = merged;
+        setDeals(merged);
       }
     };
 
@@ -190,7 +179,7 @@ export const CrmApp: React.FC = () => {
     fetchBackendLeads();
 
     window.addEventListener('storage', handleSync);
-    window.addEventListener('zynocs-crm-updated', handleSync);
+    window.addEventListener(CRM_UPDATED_EVENT, handleSync);
     window.addEventListener('focus', fetchBackendLeads);
 
     // Poll every 3 seconds while CrmApp is mounted to bridge Incognito and cross-subdomain windows
@@ -199,20 +188,71 @@ export const CrmApp: React.FC = () => {
     return () => {
       isMounted = false;
       window.removeEventListener('storage', handleSync);
-      window.removeEventListener('zynocs-crm-updated', handleSync);
+      window.removeEventListener(CRM_UPDATED_EVENT, handleSync);
       window.removeEventListener('focus', fetchBackendLeads);
       clearInterval(pollId);
     };
   }, []);
 
-  // Save to localStorage
+  // Keep ref and localStorage synchronized
   useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(deals));
-    } catch (e) {
-      console.error('Failed to save CRM deals to storage:', e);
-    }
+    dealsRef.current = deals;
+    writeLocalDeals(deals, false);
   }, [deals]);
+
+  // Shared stage transition helper (used by both Drag & Drop and Quick Move)
+  const transitionDealStage = (dealId: string, targetStage: StageId) => {
+    const existingDeal = dealsRef.current.find((d) => d.id === dealId);
+    if (!existingDeal) return;
+
+    const targetMeta = COLUMNS.find((c) => c.id === targetStage);
+    const prob = targetMeta ? targetMeta.defaultProbability : existingDeal.probability;
+
+    let dateStr = existingDeal.date;
+    const today = new Date();
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    if (targetStage === 'won' && !existingDeal.wonDate) {
+      dateStr = `Won ${monthNames[today.getMonth()]} ${today.getDate()}`;
+    } else if (targetStage === 'lost' && !existingDeal.date.startsWith('Lost')) {
+      dateStr = `Lost ${monthNames[today.getMonth()]} ${today.getDate()}`;
+    } else if (targetStage !== 'won' && targetStage !== 'lost' && (existingDeal.date.startsWith('Won ') || existingDeal.date.startsWith('Lost '))) {
+      dateStr = 'Today';
+    }
+
+    const updatedDeal: CrmDeal = {
+      ...existingDeal,
+      stage: targetStage,
+      probability: prob,
+      date: dateStr,
+      wonDate: targetStage === 'won' ? dateStr : undefined
+    };
+
+    if (existingDeal.stage !== targetStage) {
+      auditLogService.logAction({
+        actor: {
+          name: existingDeal.assignee === 'MK' ? 'Mohammed Khaja Moinuddin' : 'Alex Rivera',
+          email: existingDeal.assignee === 'MK' ? 'mohammed@zynocs.com' : 'alex.rivera@zynocs.com',
+          role: existingDeal.assignee === 'MK' ? 'Founder & Chairperson' : 'Lead Account Executive',
+          department: 'Sales & Client Acquisition',
+          avatarInitials: existingDeal.assignee || 'SE'
+        },
+        category: 'CRM_PIPELINE',
+        action: 'DEAL_STAGE_TRANSITION',
+        entity: `CrmDeal #${existingDeal.company}`,
+        summary: `Moved enterprise lead '${existingDeal.company} - ${existingDeal.title}' from stage '${existingDeal.stage.toUpperCase()}' to '${targetStage.toUpperCase()}' ($${Math.round(existingDeal.amount * 1000).toLocaleString()})`,
+        details: { fromStage: existingDeal.stage, toStage: targetStage, amount: existingDeal.amount * 1000 },
+        node: 'work.zynocs.com',
+        severity: targetStage === 'won' ? 'SUCCESS' : targetStage === 'lost' ? 'WARNING' : 'INFO'
+      });
+    }
+
+    const nextDeals = dealsRef.current.map((d) => (d.id === dealId ? updatedDeal : d));
+    dealsRef.current = nextDeals;
+    setDeals(nextDeals);
+    writeLocalDeals(nextDeals, true);
+    void upsertDealToBackend(updatedDeal);
+  };
 
   // Drag handlers
   const handleDragStart = (e: React.DragEvent, dealId: string) => {
@@ -240,55 +280,9 @@ export const CrmApp: React.FC = () => {
     e.preventDefault();
     setDragOverColumn(null);
     const dealId = draggedDealId || e.dataTransfer.getData('text/plain');
-    if (!dealId) return;
-
-    setDeals((prev) => {
-      return prev.map((deal) => {
-        if (deal.id === dealId) {
-          const targetMeta = COLUMNS.find((c) => c.id === targetStage);
-          const prob = targetMeta ? targetMeta.defaultProbability : deal.probability;
-          
-          let dateStr = deal.date;
-          const today = new Date();
-          const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-          
-          if (targetStage === 'won' && !deal.wonDate) {
-            dateStr = `Won ${monthNames[today.getMonth()]} ${today.getDate()}`;
-          } else if (targetStage === 'lost' && !deal.date.startsWith('Lost')) {
-            dateStr = `Lost ${monthNames[today.getMonth()]} ${today.getDate()}`;
-          }
-
-          if (deal.stage !== targetStage) {
-            auditLogService.logAction({
-              actor: {
-                name: deal.assignee === 'MK' ? 'Mohammed Khaja Moinuddin' : 'Alex Rivera',
-                email: deal.assignee === 'MK' ? 'mohammed@zynocs.com' : 'alex.rivera@zynocs.com',
-                role: deal.assignee === 'MK' ? 'Founder & Chairperson' : 'Lead Account Executive',
-                department: 'Sales & Client Acquisition',
-                avatarInitials: deal.assignee || 'SE'
-              },
-              category: 'CRM_PIPELINE',
-              action: 'DEAL_STAGE_TRANSITION',
-              entity: `CrmDeal #${deal.company}`,
-              summary: `Moved enterprise lead '${deal.company} - ${deal.title}' from stage '${deal.stage.toUpperCase()}' to '${targetStage.toUpperCase()}' ($${Math.round(deal.amount * 1000).toLocaleString()})`,
-              details: { fromStage: deal.stage, toStage: targetStage, amount: deal.amount * 1000 },
-              node: 'work.zynocs.com',
-              severity: targetStage === 'won' ? 'SUCCESS' : targetStage === 'lost' ? 'WARNING' : 'INFO'
-            });
-          }
-
-          return {
-            ...deal,
-            stage: targetStage,
-            probability: prob,
-            date: dateStr,
-            wonDate: targetStage === 'won' ? dateStr : undefined
-          };
-        }
-        return deal;
-      });
-    });
-
+    if (dealId) {
+      transitionDealStage(dealId, targetStage);
+    }
     setDraggedDealId(null);
   };
 
@@ -299,57 +293,16 @@ export const CrmApp: React.FC = () => {
 
   // Quick Move Action
   const handleQuickMove = (dealId: string, targetStage: StageId) => {
-    setDeals((prev) =>
-      prev.map((deal) => {
-        if (deal.id === dealId) {
-          const targetMeta = COLUMNS.find((c) => c.id === targetStage);
-          const prob = targetMeta ? targetMeta.defaultProbability : deal.probability;
-          
-          let dateStr = deal.date;
-          const today = new Date();
-          const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-          
-          if (targetStage === 'won') {
-            dateStr = `Won ${monthNames[today.getMonth()]} ${today.getDate()}`;
-          } else if (targetStage === 'lost') {
-            dateStr = `Lost ${monthNames[today.getMonth()]} ${today.getDate()}`;
-          }
-
-          if (deal.stage !== targetStage) {
-            auditLogService.logAction({
-              actor: {
-                name: deal.assignee === 'MK' ? 'Mohammed Khaja Moinuddin' : 'Alex Rivera',
-                email: deal.assignee === 'MK' ? 'mohammed@zynocs.com' : 'alex.rivera@zynocs.com',
-                role: deal.assignee === 'MK' ? 'Founder & Chairperson' : 'Lead Account Executive',
-                department: 'Sales & Client Acquisition',
-                avatarInitials: deal.assignee || 'SE'
-              },
-              category: 'CRM_PIPELINE',
-              action: 'DEAL_STAGE_TRANSITION',
-              entity: `CrmDeal #${deal.company}`,
-              summary: `Moved enterprise lead '${deal.company} - ${deal.title}' from stage '${deal.stage.toUpperCase()}' to '${targetStage.toUpperCase()}' ($${Math.round(deal.amount * 1000).toLocaleString()})`,
-              details: { fromStage: deal.stage, toStage: targetStage, amount: deal.amount * 1000 },
-              node: 'work.zynocs.com',
-              severity: targetStage === 'won' ? 'SUCCESS' : targetStage === 'lost' ? 'WARNING' : 'INFO'
-            });
-          }
-
-          return {
-            ...deal,
-            stage: targetStage,
-            probability: prob,
-            date: dateStr,
-            wonDate: targetStage === 'won' ? dateStr : undefined
-          };
-        }
-        return deal;
-      })
-    );
+    transitionDealStage(dealId, targetStage);
   };
 
   const handleDeleteDeal = (dealId: string) => {
-    setDeals((prev) => prev.filter((d) => d.id !== dealId));
+    const nextDeals = dealsRef.current.filter((d) => d.id !== dealId);
+    dealsRef.current = nextDeals;
+    setDeals(nextDeals);
     setActiveDeal(null);
+    writeLocalDeals(nextDeals, true);
+    void deleteDealFromBackend(dealId);
   };
 
   const handleCreateDeal = (e: React.FormEvent) => {
@@ -384,7 +337,11 @@ export const CrmApp: React.FC = () => {
       isHot: newIsHot
     };
 
-    setDeals((prev) => [newDealItem, ...prev]);
+    const nextDeals = [newDealItem, ...dealsRef.current];
+    dealsRef.current = nextDeals;
+    setDeals(nextDeals);
+    writeLocalDeals(nextDeals, true);
+    void upsertDealToBackend(newDealItem);
 
     auditLogService.logAction({
       actor: {
@@ -428,59 +385,61 @@ export const CrmApp: React.FC = () => {
   const weightedValue = activeDeals.reduce((sum, d) => sum + (d.amount * d.probability) / 100, 0);
 
   return (
-    <div className="space-y-6 select-none animate-fade-in font-sans">
+    <div className="space-y-4 sm:space-y-6 select-none animate-fade-in font-sans min-w-0">
       
       {/* Top Header & Telemetry Bar */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-5 rounded-3xl bg-[#090f1a] border border-[#182334] shadow-2xl backdrop-blur-xl">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#14b8a6] animate-pulse shadow-[0_0_8px_#14b8a6]" />
-            <span className="font-mono text-[#14b8a6] font-bold uppercase tracking-wider text-[11px] bg-[#0c1f25] px-2.5 py-0.5 rounded-full border border-[#14b8a6]/30">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-[#090f1a] border border-[#182334] shadow-2xl backdrop-blur-xl">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#14b8a6] animate-pulse shadow-[0_0_8px_#14b8a6] shrink-0" />
+            <span className="font-mono text-[#14b8a6] font-bold uppercase tracking-wider text-[10px] sm:text-[11px] bg-[#0c1f25] px-2.5 py-0.5 rounded-full border border-[#14b8a6]/30">
               Interactive 6-Stage Pipeline
             </span>
             <span className="text-xs text-slate-400 font-mono hidden sm:inline">
               Smooth Drag & Drop • Animated Totals
             </span>
           </div>
-          <h2 className="text-2xl font-black text-white tracking-tight flex items-center gap-2">
+          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
             Client Deal Pipeline
           </h2>
         </div>
 
         {/* Financial Metrics Strip with Smooth Rolling Numbers */}
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="px-3.5 py-2 rounded-xl bg-[#0e1724] border border-[#1c293d] space-y-0.5">
-            <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider block">Total Pipeline</span>
-            <span className="text-base font-bold text-white font-mono block">
-              <AnimatedAmount value={totalPipelineValue} />
-            </span>
+        <div className="flex flex-col sm:flex-row xl:items-center gap-2.5 sm:gap-3 w-full xl:w-auto">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 flex-1 xl:flex-initial">
+            <div className="px-3 sm:px-3.5 py-2 rounded-xl bg-[#0e1724] border border-[#1c293d] space-y-0.5 min-w-0">
+              <span className="text-[9px] sm:text-[10px] font-mono text-slate-400 uppercase tracking-wider block truncate">Total Pipeline</span>
+              <span className="text-sm sm:text-base font-bold text-white font-mono block">
+                <AnimatedAmount value={totalPipelineValue} />
+              </span>
+            </div>
+
+            <div className="px-3 sm:px-3.5 py-2 rounded-xl bg-[#0e1724] border border-[#1c293d] space-y-0.5 min-w-0">
+              <span className="text-[9px] sm:text-[10px] font-mono text-slate-400 uppercase tracking-wider block truncate">Active Weighted</span>
+              <span className="text-sm sm:text-base font-bold text-cyan-400 font-mono block">
+                <AnimatedAmount value={weightedValue} />
+              </span>
+            </div>
+
+            <div className="px-3 sm:px-3.5 py-2 rounded-xl bg-[#0e1724] border border-[#1c293d] space-y-0.5 min-w-0">
+              <span className="text-[9px] sm:text-[10px] font-mono text-emerald-400 uppercase tracking-wider block truncate">Closed & Won</span>
+              <span className="text-sm sm:text-base font-bold text-emerald-400 font-mono block">
+                <AnimatedAmount value={wonValue} />
+              </span>
+            </div>
+
+            <div className="px-3 sm:px-3.5 py-2 rounded-xl bg-[#0e1724] border border-[#1c293d] space-y-0.5 min-w-0">
+              <span className="text-[9px] sm:text-[10px] font-mono text-rose-400 uppercase tracking-wider block truncate">Closed & Lost</span>
+              <span className="text-sm sm:text-base font-bold text-rose-400 font-mono block">
+                <AnimatedAmount value={lostValue} />
+              </span>
+            </div>
           </div>
 
-          <div className="px-3.5 py-2 rounded-xl bg-[#0e1724] border border-[#1c293d] space-y-0.5">
-            <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider block">Active Weighted</span>
-            <span className="text-base font-bold text-cyan-400 font-mono block">
-              <AnimatedAmount value={weightedValue} />
-            </span>
-          </div>
-
-          <div className="px-3.5 py-2 rounded-xl bg-[#0e1724] border border-[#1c293d] space-y-0.5">
-            <span className="text-[10px] font-mono text-emerald-400 uppercase tracking-wider block">Closed & Won</span>
-            <span className="text-base font-bold text-emerald-400 font-mono block">
-              <AnimatedAmount value={wonValue} />
-            </span>
-          </div>
-
-          <div className="px-3.5 py-2 rounded-xl bg-[#0e1724] border border-[#1c293d] space-y-0.5">
-            <span className="text-[10px] font-mono text-rose-400 uppercase tracking-wider block">Closed & Lost</span>
-            <span className="text-base font-bold text-rose-400 font-mono block">
-              <AnimatedAmount value={lostValue} />
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
+          <div className="flex items-center shrink-0">
             <button
               onClick={() => setCreateModalOpen(true)}
-              className="px-4 py-2.5 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-[#14b8a6]/25 transition-all cursor-pointer"
+              className="w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-[#14b8a6]/25 transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span>Add Deal</span>
@@ -489,38 +448,84 @@ export const CrmApp: React.FC = () => {
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="flex items-center justify-between gap-3 px-1">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search deals or client..."
-            className="w-full bg-[#090f1a] border border-[#182334] rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] transition-all font-mono"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+      {/* Search Bar & Mobile/Tablet Stage Filter Pills */}
+      <div className="flex flex-col gap-3 px-0.5 sm:px-1">
+        <div className="flex items-center justify-between gap-3">
+          <div className="relative w-full sm:w-80">
+            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search deals or client..."
+              className="w-full bg-[#090f1a] border border-[#182334] rounded-xl pl-9 pr-8 py-2.5 sm:py-2 text-sm sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] transition-all font-mono"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <span className="text-[11px] font-mono text-slate-500 hidden md:inline xl:hidden shrink-0">
+            Tap any card or Move Stage to update
+          </span>
+        </div>
+
+        {/* Mobile & Tablet Stage Filter Bar (Hidden on xl desktop where all 6 columns fit side-by-side) */}
+        <div className="flex xl:hidden items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          <button
+            onClick={() => setMobileStageFilter('all')}
+            className={`px-3 py-1.5 rounded-xl text-[11px] font-mono font-bold whitespace-nowrap border transition-all shrink-0 cursor-pointer ${
+              mobileStageFilter === 'all'
+                ? 'bg-[#14b8a6] text-slate-950 border-[#14b8a6] shadow-md shadow-[#14b8a6]/20'
+                : 'bg-[#090f1a] text-slate-400 border-[#182334] hover:text-white hover:border-slate-700'
+            }`}
+          >
+            All Stages ({filteredDeals.length})
+          </button>
+          {COLUMNS.map((col) => {
+            const count = filteredDeals.filter((d) => d.stage === col.id).length;
+            const isActive = mobileStageFilter === col.id;
+            return (
+              <button
+                key={col.id}
+                onClick={() => setMobileStageFilter(col.id)}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-mono font-bold whitespace-nowrap border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                  isActive
+                    ? col.id === 'lost'
+                      ? 'bg-rose-500 text-white border-rose-500 shadow-md shadow-rose-500/20'
+                      : 'bg-[#14b8a6] text-slate-950 border-[#14b8a6] shadow-md shadow-[#14b8a6]/20'
+                    : 'bg-[#090f1a] text-slate-400 border-[#182334] hover:text-white hover:border-slate-700'
+                }`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-slate-950' : col.dotColor}`} />
+                <span>{col.label}</span>
+                <span className={`text-[10px] ${isActive ? 'opacity-80' : 'text-slate-500'}`}>({count})</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* 6-COLUMN KANBAN BOARD (Includes Lead, Qualified, Proposal, Negotiation, Won, Lost) */}
+      {/* 6-COLUMN KANBAN BOARD (Responsive: 1 col mobile, 2 cols sm/md, 3 cols lg, 6 cols xl) */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5 overflow-x-auto pb-4">
+      <div className={`grid gap-3.5 pb-4 ${
+        mobileStageFilter === 'all'
+          ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'
+          : 'grid-cols-1 xl:grid-cols-6'
+      }`}>
         {COLUMNS.map((col) => {
           const colDeals = filteredDeals.filter((d) => d.stage === col.id);
           const colTotal = colDeals.reduce((sum, d) => sum + d.amount, 0);
           const isOver = dragOverColumn === col.id;
           const isLostCol = col.id === 'lost';
           const isWonCol = col.id === 'won';
+          const isHiddenOnSmallerScreens = mobileStageFilter !== 'all' && mobileStageFilter !== col.id;
 
           return (
             <div
@@ -528,7 +533,11 @@ export const CrmApp: React.FC = () => {
               onDragOver={(e) => handleDragOver(e, col.id)}
               onDragLeave={(e) => handleDragLeave(e, col.id)}
               onDrop={(e) => handleDrop(e, col.id)}
-              className={`flex flex-col rounded-2xl bg-[#090f1a] border transition-all duration-300 min-h-[620px] ${
+              className={`${
+                isHiddenOnSmallerScreens ? 'hidden xl:flex' : 'flex'
+              } flex-col rounded-2xl bg-[#090f1a] border transition-all duration-300 min-w-0 ${
+                colDeals.length > 0 ? 'min-h-[160px] sm:min-h-[240px]' : 'min-h-0'
+              } xl:min-h-[580px] ${
                 isOver
                   ? isLostCol
                     ? 'border-rose-500 bg-[#160c12] ring-2 ring-rose-500/40 shadow-xl shadow-rose-500/10 scale-[1.01]'
@@ -537,16 +546,16 @@ export const CrmApp: React.FC = () => {
               }`}
             >
               {/* Column Header with Smooth Counter */}
-              <div className="p-3.5 border-b border-[#141e2e] space-y-1">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2 h-2 rounded-full ${col.dotColor} ${col.shadowColor}`} />
-                    <span className="text-sm font-bold text-slate-200 tracking-tight">
+              <div className="p-3 sm:p-3.5 border-b border-[#141e2e] space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${col.dotColor} ${col.shadowColor}`} />
+                    <span className="text-sm font-bold text-slate-200 tracking-tight truncate">
                       {col.label}
                     </span>
                   </div>
 
-                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border transition-colors ${
+                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border transition-colors shrink-0 ${
                     isLostCol
                       ? 'bg-rose-950/40 border-rose-500/30 text-rose-300'
                       : isWonCol
@@ -572,7 +581,7 @@ export const CrmApp: React.FC = () => {
               </div>
 
               {/* Column Cards Drop Area with Smooth Transitions */}
-              <div className="p-2.5 flex-1 space-y-2.5 overflow-y-auto max-h-[780px]">
+              <div className="p-2.5 flex-1 space-y-2.5 overflow-y-auto max-h-[520px] xl:max-h-[780px]">
                 {colDeals.map((deal) => {
                   const isDragging = draggedDealId === deal.id;
 
@@ -583,15 +592,15 @@ export const CrmApp: React.FC = () => {
                       onDragStart={(e) => handleDragStart(e, deal.id)}
                       onDragEnd={handleDragEnd}
                       onClick={() => setActiveDeal(deal)}
-                      className={`group relative p-3.5 rounded-xl bg-[#111927] border border-[#1b283b] hover:border-slate-700 hover:shadow-xl hover:shadow-black/40 transition-all duration-300 ease-out cursor-grab active:cursor-grabbing ${
+                      className={`group relative p-3.5 rounded-xl bg-[#111927] border border-[#1b283b] hover:border-slate-700 hover:shadow-xl hover:shadow-black/40 transition-all duration-300 ease-out cursor-pointer xl:cursor-grab xl:active:cursor-grabbing min-w-0 ${
                         isDragging ? 'opacity-30 scale-95 ring-2 ring-[#14b8a6]' : ''
                       } ${isLostCol ? 'hover:border-rose-500/40' : ''}`}
                     >
                       {/* Top Row: Avatar Initial + Company & Deal Title + Action Dots */}
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start justify-between gap-2 min-w-0">
                         <div className="flex items-center gap-2.5 min-w-0">
                           {/* Company Letter Initial Circle */}
-                          <div className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold shrink-0 shadow-sm ${deal.avatarColor}`}>
+                          <div className={`w-7 h-7 sm:w-6 sm:h-6 rounded-md flex items-center justify-center text-xs font-bold shrink-0 shadow-sm ${deal.avatarColor}`}>
                             {deal.company.charAt(0)}
                           </div>
 
@@ -611,22 +620,22 @@ export const CrmApp: React.FC = () => {
                             e.stopPropagation();
                             setActiveDeal(deal);
                           }}
-                          className="text-slate-500 hover:text-white p-1 rounded hover:bg-slate-800 transition-colors shrink-0 -mr-1 -mt-1"
+                          className="text-slate-500 hover:text-white p-1.5 sm:p-1 rounded hover:bg-slate-800 transition-colors shrink-0 -mr-1 -mt-1 cursor-pointer"
                           title="Options"
                         >
-                          <MoreHorizontal className="w-3.5 h-3.5" />
+                          <MoreHorizontal className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                       </div>
 
                       {/* Middle Row: Amount & Probability */}
-                      <div className="flex items-baseline justify-between mt-3 mb-1">
+                      <div className="flex items-baseline justify-between mt-3 mb-1 gap-2">
                         <span className={`text-base font-extrabold font-mono tracking-tight ${
                           isWonCol ? 'text-[#2dd4bf]' : isLostCol ? 'text-rose-400' : 'text-white'
                         }`}>
                           ${deal.amount.toFixed(1)}k
                         </span>
 
-                        <span className={`text-[11px] font-mono ${isLostCol ? 'text-rose-400/80' : 'text-slate-400'}`}>
+                        <span className={`text-[11px] font-mono shrink-0 ${isLostCol ? 'text-rose-400/80' : 'text-slate-400'}`}>
                           {deal.probability}% likely
                         </span>
                       </div>
@@ -641,36 +650,99 @@ export const CrmApp: React.FC = () => {
                         />
                       </div>
 
-                      {/* Bottom Row: Date / Hot / Overdue Badge */}
-                      <div className="flex items-center justify-between pt-1">
-                        <div className="flex items-center gap-2">
+                      {/* Bottom Row: Date / Hot / Overdue Badge + Mobile/Tablet 1-Tap Stage Switcher */}
+                      <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                           <span className={`text-[11px] font-mono flex items-center gap-1 ${
                             isLostCol ? 'text-rose-400/80' : 'text-slate-400'
                           }`}>
-                            <Clock className="w-3 h-3 text-slate-500" />
-                            {deal.date}
+                            <Clock className="w-3 h-3 text-slate-500 shrink-0" />
+                            <span className="truncate">{deal.date}</span>
                           </span>
 
                           {deal.isHot && !isLostCol && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold font-mono bg-[#450a0a] text-[#f87171] border border-[#ef4444]/30 flex items-center gap-0.5">
+                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold font-mono bg-[#450a0a] text-[#f87171] border border-[#ef4444]/30 flex items-center gap-0.5 shrink-0">
                               <Flame className="w-2.5 h-2.5 fill-[#f87171]" />
                               <span>Hot</span>
                             </span>
                           )}
 
                           {deal.isOverdue && !isLostCol && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold font-mono bg-[#450a0a] text-[#f87171] border border-[#ef4444]/30">
+                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold font-mono bg-[#450a0a] text-[#f87171] border border-[#ef4444]/30 shrink-0">
                               {deal.overdueText || 'Overdue'}
                             </span>
                           )}
 
                           {isLostCol && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold font-mono bg-rose-950/40 text-rose-300 border border-rose-500/30">
+                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold font-mono bg-rose-950/40 text-rose-300 border border-rose-500/30 shrink-0">
                               Lost
                             </span>
                           )}
                         </div>
+
+                        {/* Touch / Mobile / Tablet Sleek Custom Stage Switcher Trigger (Hidden on Desktop xl+) */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedStageCardId((prev) => (prev === deal.id ? null : deal.id));
+                          }}
+                          className={`xl:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold transition-all cursor-pointer shrink-0 ${
+                            expandedStageCardId === deal.id
+                              ? 'bg-[#14b8a6]/15 border-[#14b8a6] text-[#2dd4bf]'
+                              : 'bg-[#0a111c] border-[#1f2e44] hover:border-[#14b8a6]/60 text-slate-200'
+                          }`}
+                        >
+                          <span>Move Stage</span>
+                          <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${expandedStageCardId === deal.id ? 'rotate-180 text-[#2dd4bf]' : 'text-slate-400'}`} />
+                        </button>
                       </div>
+
+                      {/* Bespoke Dark Inline Stage Tray for Mobile & Tablet (Replaces native OS select) */}
+                      {expandedStageCardId === deal.id && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="xl:hidden mt-3 pt-2.5 border-t border-[#1b283b] animate-fade-in"
+                        >
+                          <div className="flex items-center justify-between mb-1.5">
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                              Move to Stage
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedStageCardId(null)}
+                              className="text-[10px] font-mono text-slate-500 hover:text-white cursor-pointer"
+                            >
+                              Close
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {COLUMNS.map((c) => {
+                              const isCurrent = deal.stage === c.id;
+                              return (
+                                <button
+                                  key={c.id}
+                                  type="button"
+                                  onClick={() => {
+                                    handleQuickMove(deal.id, c.id);
+                                    setExpandedStageCardId(null);
+                                  }}
+                                  className={`py-1.5 px-2 rounded-lg text-[10px] font-mono font-bold border transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                                    isCurrent
+                                      ? c.id === 'lost'
+                                        ? 'bg-rose-500/20 border-rose-500 text-rose-300 shadow-sm shadow-rose-500/20'
+                                        : 'bg-[#14b8a6] border-[#14b8a6] text-slate-950 shadow-sm shadow-[#14b8a6]/25'
+                                      : 'bg-[#0b121e] border-[#1d2c42] text-slate-300 hover:border-[#14b8a6]/50 hover:text-white'
+                                  }`}
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isCurrent ? (c.id === 'lost' ? 'bg-rose-400' : 'bg-slate-950') : c.dotColor}`} />
+                                  <span className="truncate">{c.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
 
                     </div>
                   );
@@ -678,15 +750,18 @@ export const CrmApp: React.FC = () => {
 
                 {/* Empty State / Drop Target Indicator */}
                 {colDeals.length === 0 && (
-                  <div className={`h-36 rounded-xl border-2 border-dashed flex flex-col items-center justify-center p-4 text-center transition-all duration-300 ${
+                  <div className={`py-3.5 px-3 xl:py-4 xl:h-36 rounded-xl border border-dashed xl:border-2 flex items-center justify-between xl:flex-col xl:justify-center text-left xl:text-center transition-all duration-300 ${
                     isOver 
                       ? isLostCol
                         ? 'border-rose-500 bg-[#1a0e14] text-rose-400'
                         : 'border-[#14b8a6] bg-[#0c1624] text-[#14b8a6]' 
                       : 'border-[#182334] text-slate-600'
                   }`}>
-                    <span className="text-xs font-mono font-medium">Drop deal here</span>
-                    <span className="text-[10px] text-slate-500 mt-1">Updates stage to {col.label}</span>
+                    <span className="text-[11px] xl:text-xs font-mono font-medium">
+                      <span className="hidden xl:inline">Drop deal here</span>
+                      <span className="xl:hidden">No active deals in {col.label}</span>
+                    </span>
+                    <span className="text-[10px] text-slate-500 xl:mt-1 hidden sm:inline">Updates stage to {col.label}</span>
                   </div>
                 )}
               </div>
@@ -699,22 +774,28 @@ export const CrmApp: React.FC = () => {
       {/* INSPECT / EDIT DEAL MODAL */}
       {/* ========================================================================= */}
       {activeDeal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-start justify-center p-4 pt-10 sm:pt-16 pb-12 overflow-y-auto animate-fade-in">
-          <div className="p-6 sm:p-7 rounded-2xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl max-w-lg w-full space-y-5 shadow-cyan-950/40 relative">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold shadow-md ${activeDeal.avatarColor}`}>
+        <div
+          onClick={() => setActiveDeal(null)}
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-end sm:items-center justify-center p-2.5 sm:p-4 overflow-y-auto animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="p-4 sm:p-7 rounded-2xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto space-y-4 sm:space-y-5 shadow-cyan-950/40 relative"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold shadow-md shrink-0 ${activeDeal.avatarColor}`}>
                   {activeDeal.company.charAt(0)}
                 </div>
-                <div>
-                  <h3 className="text-lg font-bold text-white leading-tight">{activeDeal.company}</h3>
-                  <span className="text-xs text-slate-400 font-mono">{activeDeal.title}</span>
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg font-bold text-white leading-tight break-words">{activeDeal.company}</h3>
+                  <span className="text-xs text-slate-400 font-mono block break-words mt-0.5">{activeDeal.title}</span>
                 </div>
               </div>
 
               <button
                 onClick={() => setActiveDeal(null)}
-                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -725,7 +806,7 @@ export const CrmApp: React.FC = () => {
               <label className="text-[11px] font-mono text-slate-400 uppercase tracking-wider block font-bold">
                 Move Stage:
               </label>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 bg-[#0e1724] p-1 rounded-xl border border-[#1c293d]">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-1.5 sm:gap-1 bg-[#0e1724] p-1.5 sm:p-1 rounded-xl border border-[#1c293d]">
                 {COLUMNS.map((c) => (
                   <button
                     key={c.id}
@@ -733,7 +814,7 @@ export const CrmApp: React.FC = () => {
                       handleQuickMove(activeDeal.id, c.id);
                       setActiveDeal((prev) => prev ? { ...prev, stage: c.id, probability: c.defaultProbability } : null);
                     }}
-                    className={`py-1.5 text-[10px] font-mono rounded-lg transition-all font-bold ${
+                    className={`py-2 sm:py-1.5 px-2 text-[11px] sm:text-[10px] font-mono rounded-lg transition-all font-bold cursor-pointer ${
                       activeDeal.stage === c.id
                         ? c.id === 'lost'
                           ? 'bg-rose-500 text-white shadow-md shadow-rose-500/20'
@@ -748,14 +829,14 @@ export const CrmApp: React.FC = () => {
             </div>
 
             {/* Deal Details Grid */}
-            <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-[#0e1724] border border-[#1c293d] text-xs font-mono">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 p-3 sm:p-3.5 rounded-2xl bg-[#0e1724] border border-[#1c293d] text-xs font-mono">
               <div>
                 <span className="text-slate-500 block text-[10px]">Deal Value</span>
-                <span className="text-base font-bold text-white block mt-0.5">${activeDeal.amount.toFixed(1)}k</span>
+                <span className="text-sm sm:text-base font-bold text-white block mt-0.5">${activeDeal.amount.toFixed(1)}k</span>
               </div>
               <div>
                 <span className="text-slate-500 block text-[10px]">Win Probability</span>
-                <span className={`text-base font-bold block mt-0.5 ${
+                <span className={`text-sm sm:text-base font-bold block mt-0.5 ${
                   activeDeal.stage === 'lost' ? 'text-rose-400' : 'text-[#2dd4bf]'
                 }`}>
                   {activeDeal.probability}%
@@ -763,19 +844,19 @@ export const CrmApp: React.FC = () => {
               </div>
               <div>
                 <span className="text-slate-500 block text-[10px]">Pipeline Stage</span>
-                <span className="text-sm font-bold text-slate-200 block mt-0.5 capitalize">{activeDeal.stage}</span>
+                <span className="text-xs sm:text-sm font-bold text-slate-200 block mt-0.5 capitalize">{activeDeal.stage}</span>
               </div>
               <div>
                 <span className="text-slate-500 block text-[10px]">Target Date</span>
-                <span className="text-sm font-bold text-slate-200 block mt-0.5">{activeDeal.date}</span>
+                <span className="text-xs sm:text-sm font-bold text-slate-200 block mt-0.5">{activeDeal.date}</span>
               </div>
             </div>
 
             {/* Actions */}
-            <div className="pt-2 flex items-center justify-between">
+            <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
               <button
                 onClick={() => handleDeleteDeal(activeDeal.id)}
-                className="px-3.5 py-2 rounded-xl bg-red-950/40 hover:bg-red-900/40 text-red-400 border border-red-500/30 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-4 py-2.5 sm:py-2 rounded-xl bg-red-950/40 hover:bg-red-900/40 text-red-400 border border-red-500/30 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Delete Deal</span>
@@ -783,7 +864,7 @@ export const CrmApp: React.FC = () => {
 
               <button
                 onClick={() => setActiveDeal(null)}
-                className="px-5 py-2 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-slate-950 font-bold text-xs shadow-md shadow-[#14b8a6]/25 transition-all cursor-pointer"
+                className="px-5 py-2.5 sm:py-2 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-slate-950 font-bold text-xs shadow-md shadow-[#14b8a6]/25 transition-all cursor-pointer text-center"
               >
                 Done
               </button>
@@ -796,33 +877,37 @@ export const CrmApp: React.FC = () => {
       {/* CREATE NEW DEAL MODAL */}
       {/* ========================================================================= */}
       {createModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-start justify-center p-4 pt-14 sm:pt-20 overflow-y-auto animate-fade-in">
+        <div
+          onClick={() => setCreateModalOpen(false)}
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-end sm:items-center justify-center p-2.5 sm:p-4 overflow-y-auto animate-fade-in"
+        >
           <form
             onSubmit={handleCreateDeal}
-            className="p-6 sm:p-7 rounded-2xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl max-w-lg w-full space-y-5 shadow-cyan-950/40 relative animate-scale-in my-auto sm:my-0"
+            onClick={(e) => e.stopPropagation()}
+            className="p-4 sm:p-7 rounded-2xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto space-y-4 sm:space-y-5 shadow-cyan-950/40 relative animate-scale-in"
           >
             {/* Header */}
-            <div className="flex items-start justify-between pb-4 border-b border-[#141e2e]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-[#14b8a6]">
+            <div className="flex items-start justify-between gap-3 pb-3.5 sm:pb-4 border-b border-[#141e2e]">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-[#14b8a6] shrink-0">
                   <Building2 className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-white tracking-tight">Create New Client Deal</h3>
-                  <p className="text-xs text-slate-400">Record a new enterprise client account into the active pipeline.</p>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">Create New Client Deal</h3>
+                  <p className="text-[11px] sm:text-xs text-slate-400">Record a new enterprise client account into the active pipeline.</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setCreateModalOpen(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800/60 transition-colors"
+                className="text-slate-400 hover:text-white p-1.5 sm:p-1 rounded-lg hover:bg-slate-800/60 transition-colors shrink-0 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Inputs */}
-            <div className="space-y-4">
+            <div className="space-y-3.5 sm:space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Client / Company Name <span className="text-teal-400">*</span>
@@ -837,7 +922,7 @@ export const CrmApp: React.FC = () => {
                     value={newCompany}
                     onChange={(e) => setNewCompany(e.target.value)}
                     placeholder="e.g. Acme Corporation"
-                    className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all"
+                    className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl pl-10 pr-3.5 py-2.5 text-sm sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all"
                   />
                 </div>
               </div>
@@ -852,11 +937,11 @@ export const CrmApp: React.FC = () => {
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="e.g. Enterprise Cloud & AI Infrastructure Modernization"
-                  className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all"
+                  className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl px-3.5 py-2.5 text-sm sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Deal Value ($k USD) <span className="text-teal-400">*</span>
@@ -873,7 +958,7 @@ export const CrmApp: React.FC = () => {
                       value={newAmount}
                       onChange={(e) => setNewAmount(e.target.value)}
                       placeholder="25.0"
-                      className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all"
+                      className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl pl-10 pr-3.5 py-2.5 text-sm sm:text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all"
                     />
                   </div>
                   <span className="text-[10px] text-slate-500 font-mono mt-1 block">e.g. 25.0 = $25,000 USD</span>
@@ -886,7 +971,7 @@ export const CrmApp: React.FC = () => {
                   <select
                     value={newStage}
                     onChange={(e) => setNewStage(e.target.value as StageId)}
-                    className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all cursor-pointer"
+                    className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl px-3.5 py-2.5 text-sm sm:text-xs text-white focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all cursor-pointer"
                   >
                     {COLUMNS.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -900,19 +985,19 @@ export const CrmApp: React.FC = () => {
               {/* Priority Toggle Card */}
               <label 
                 htmlFor="hotDeal" 
-                className={`flex items-center justify-between p-3.5 rounded-xl border transition-all cursor-pointer ${
+                className={`flex items-center justify-between gap-3 p-3 sm:p-3.5 rounded-xl border transition-all cursor-pointer ${
                   newIsHot 
                     ? 'bg-amber-500/10 border-amber-500/30' 
                     : 'bg-[#0c1524] border-[#1c293d] hover:border-slate-700'
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                     newIsHot ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-800 text-slate-400'
                   }`}>
                     <Flame className="w-4 h-4" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-xs font-semibold text-white">Mark as High-Priority / Hot Deal</div>
                     <div className="text-[11px] text-slate-400">Highlights this deal with priority badges on executive telemetry</div>
                   </div>
@@ -922,23 +1007,23 @@ export const CrmApp: React.FC = () => {
                   id="hotDeal"
                   checked={newIsHot}
                   onChange={(e) => setNewIsHot(e.target.checked)}
-                  className="w-4 h-4 rounded bg-[#090f1a] border-slate-700 text-amber-500 focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                  className="w-4 h-4 rounded bg-[#090f1a] border-slate-700 text-amber-500 focus:ring-0 focus:ring-offset-0 cursor-pointer shrink-0"
                 />
               </label>
             </div>
 
             {/* Actions */}
-            <div className="pt-3 border-t border-[#141e2e] flex items-center justify-end gap-3">
+            <div className="pt-3 border-t border-[#141e2e] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setCreateModalOpen(false)}
-                className="px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-semibold transition-all"
+                className="px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-semibold transition-all text-center cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-teal-500/20 transition-all flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-teal-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 Add Deal to Pipeline
