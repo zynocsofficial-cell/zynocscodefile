@@ -17,8 +17,7 @@ import {
   Building2,
   Calendar,
   Sparkles,
-  XCircle,
-  ChevronDown
+  XCircle
 } from 'lucide-react';
 import { auditLogService } from '@/services/auditLogService';
 import {
@@ -128,8 +127,13 @@ export const CrmApp: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAssignee, setSelectedAssignee] = useState<string>('all');
-  const [mobileStageFilter, setMobileStageFilter] = useState<StageId | 'all'>('all');
-  const [expandedStageCardId, setExpandedStageCardId] = useState<string | null>(null);
+  const [activeJumpStage, setActiveJumpStage] = useState<StageId>('lead');
+  const columnRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [moveMenu, setMoveMenu] = useState<{
+    deal: CrmDeal;
+    top: number;
+    right: number;
+  } | null>(null);
   
   // Drag and Drop States
   const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
@@ -471,29 +475,27 @@ export const CrmApp: React.FC = () => {
           </div>
 
           <span className="text-[11px] font-mono text-slate-500 hidden md:inline xl:hidden shrink-0">
-            Tap any card or Move Stage to update
+            Swipe columns or tap ••• to move stage
           </span>
         </div>
 
-        {/* Mobile & Tablet Stage Filter Bar (Hidden on xl desktop where all 6 columns fit side-by-side) */}
+        {/* Mobile & Tablet Horizontal Stage Quick-Jump Bar (Hidden on xl desktop) */}
         <div className="flex xl:hidden items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-          <button
-            onClick={() => setMobileStageFilter('all')}
-            className={`px-3 py-1.5 rounded-xl text-[11px] font-mono font-bold whitespace-nowrap border transition-all shrink-0 cursor-pointer ${
-              mobileStageFilter === 'all'
-                ? 'bg-[#14b8a6] text-slate-950 border-[#14b8a6] shadow-md shadow-[#14b8a6]/20'
-                : 'bg-[#090f1a] text-slate-400 border-[#182334] hover:text-white hover:border-slate-700'
-            }`}
-          >
-            All Stages ({filteredDeals.length})
-          </button>
           {COLUMNS.map((col) => {
             const count = filteredDeals.filter((d) => d.stage === col.id).length;
-            const isActive = mobileStageFilter === col.id;
+            const isActive = activeJumpStage === col.id;
             return (
               <button
                 key={col.id}
-                onClick={() => setMobileStageFilter(col.id)}
+                type="button"
+                onClick={() => {
+                  setActiveJumpStage(col.id);
+                  columnRefs.current[col.id]?.scrollIntoView({
+                    behavior: 'smooth',
+                    inline: 'start',
+                    block: 'nearest'
+                  });
+                }}
                 className={`px-3 py-1.5 rounded-xl text-[11px] font-mono font-bold whitespace-nowrap border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
                   isActive
                     ? col.id === 'lost'
@@ -512,32 +514,26 @@ export const CrmApp: React.FC = () => {
       </div>
 
       {/* ========================================================================= */}
-      {/* 6-COLUMN KANBAN BOARD (Responsive: 1 col mobile, 2 cols sm/md, 3 cols lg, 6 cols xl) */}
+      {/* 6-COLUMN KANBAN BOARD (Vertical Side-by-Side Columns on Mobile, Tablet & Desktop) */}
       {/* ========================================================================= */}
-      <div className={`grid gap-3.5 pb-4 ${
-        mobileStageFilter === 'all'
-          ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'
-          : 'grid-cols-1 xl:grid-cols-6'
-      }`}>
+      <div className="flex xl:grid xl:grid-cols-6 gap-3.5 overflow-x-auto xl:overflow-visible snap-x snap-mandatory pb-4 no-scrollbar">
         {COLUMNS.map((col) => {
           const colDeals = filteredDeals.filter((d) => d.stage === col.id);
           const colTotal = colDeals.reduce((sum, d) => sum + d.amount, 0);
           const isOver = dragOverColumn === col.id;
           const isLostCol = col.id === 'lost';
           const isWonCol = col.id === 'won';
-          const isHiddenOnSmallerScreens = mobileStageFilter !== 'all' && mobileStageFilter !== col.id;
 
           return (
             <div
               key={col.id}
+              ref={(el) => {
+                columnRefs.current[col.id] = el;
+              }}
               onDragOver={(e) => handleDragOver(e, col.id)}
               onDragLeave={(e) => handleDragLeave(e, col.id)}
               onDrop={(e) => handleDrop(e, col.id)}
-              className={`${
-                isHiddenOnSmallerScreens ? 'hidden xl:flex' : 'flex'
-              } flex-col rounded-2xl bg-[#090f1a] border transition-all duration-300 min-w-0 ${
-                colDeals.length > 0 ? 'min-h-[160px] sm:min-h-[240px]' : 'min-h-0'
-              } xl:min-h-[580px] ${
+              className={`w-[82vw] max-w-[330px] sm:w-[300px] lg:w-[310px] xl:w-auto xl:max-w-none shrink-0 snap-start flex flex-col rounded-2xl bg-[#090f1a] border transition-all duration-300 min-w-0 min-h-[480px] sm:min-h-[540px] xl:min-h-[580px] ${
                 isOver
                   ? isLostCol
                     ? 'border-rose-500 bg-[#160c12] ring-2 ring-rose-500/40 shadow-xl shadow-rose-500/10 scale-[1.01]'
@@ -546,7 +542,7 @@ export const CrmApp: React.FC = () => {
               }`}
             >
               {/* Column Header with Smooth Counter */}
-              <div className="p-3 sm:p-3.5 border-b border-[#141e2e] space-y-1">
+              <div className="p-3.5 border-b border-[#141e2e] space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className={`w-2 h-2 rounded-full shrink-0 ${col.dotColor} ${col.shadowColor}`} />
@@ -581,9 +577,10 @@ export const CrmApp: React.FC = () => {
               </div>
 
               {/* Column Cards Drop Area with Smooth Transitions */}
-              <div className="p-2.5 flex-1 space-y-2.5 overflow-y-auto max-h-[520px] xl:max-h-[780px]">
+              <div className="p-2.5 flex-1 space-y-2.5 overflow-y-auto max-h-[540px] xl:max-h-[780px]">
                 {colDeals.map((deal) => {
                   const isDragging = draggedDealId === deal.id;
+                  const isMenuOpen = moveMenu?.deal.id === deal.id;
 
                   return (
                     <div
@@ -594,9 +591,9 @@ export const CrmApp: React.FC = () => {
                       onClick={() => setActiveDeal(deal)}
                       className={`group relative p-3.5 rounded-xl bg-[#111927] border border-[#1b283b] hover:border-slate-700 hover:shadow-xl hover:shadow-black/40 transition-all duration-300 ease-out cursor-pointer xl:cursor-grab xl:active:cursor-grabbing min-w-0 ${
                         isDragging ? 'opacity-30 scale-95 ring-2 ring-[#14b8a6]' : ''
-                      } ${isLostCol ? 'hover:border-rose-500/40' : ''}`}
+                      } ${isMenuOpen ? 'border-slate-600' : ''} ${isLostCol ? 'hover:border-rose-500/40' : ''}`}
                     >
-                      {/* Top Row: Avatar Initial + Company & Deal Title + Action Dots */}
+                      {/* Top Row: Avatar Initial + Company & Deal Title + Three-Dot Move Trigger */}
                       <div className="flex items-start justify-between gap-2 min-w-0">
                         <div className="flex items-center gap-2.5 min-w-0">
                           {/* Company Letter Initial Circle */}
@@ -614,14 +611,31 @@ export const CrmApp: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* Three Dots Button */}
+                        {/* Three Dots Popover Button (Opens MOVE TO Menu) */}
                         <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setActiveDeal(deal);
+                            if (isMenuOpen) {
+                              setMoveMenu(null);
+                              return;
+                            }
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const menuHeight = 275;
+                            const openUpward = rect.bottom + 8 + menuHeight > window.innerHeight - 12 && rect.top > menuHeight;
+                            setMoveMenu({
+                              deal,
+                              top: openUpward ? rect.top - menuHeight - 6 : rect.bottom + 6,
+                              right: Math.max(12, window.innerWidth - rect.right)
+                            });
                           }}
-                          className="text-slate-500 hover:text-white p-1.5 sm:p-1 rounded hover:bg-slate-800 transition-colors shrink-0 -mr-1 -mt-1 cursor-pointer"
-                          title="Options"
+                          className={`p-1.5 rounded-lg transition-colors shrink-0 -mr-0.5 -mt-0.5 cursor-pointer ${
+                            isMenuOpen
+                              ? 'bg-[#1f2c40] text-white'
+                              : 'text-slate-400 hover:text-white bg-[#172132]/70 hover:bg-[#1f2c40]'
+                          }`}
+                          title="Move Stage"
+                          aria-label={`Move ${deal.company} stage`}
                         >
                           <MoreHorizontal className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
@@ -650,7 +664,7 @@ export const CrmApp: React.FC = () => {
                         />
                       </div>
 
-                      {/* Bottom Row: Date / Hot / Overdue Badge + Mobile/Tablet 1-Tap Stage Switcher */}
+                      {/* Bottom Row: Date / Hot / Overdue Badge */}
                       <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                           <span className={`text-[11px] font-mono flex items-center gap-1 ${
@@ -679,70 +693,7 @@ export const CrmApp: React.FC = () => {
                             </span>
                           )}
                         </div>
-
-                        {/* Touch / Mobile / Tablet Sleek Custom Stage Switcher Trigger (Hidden on Desktop xl+) */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setExpandedStageCardId((prev) => (prev === deal.id ? null : deal.id));
-                          }}
-                          className={`xl:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold transition-all cursor-pointer shrink-0 ${
-                            expandedStageCardId === deal.id
-                              ? 'bg-[#14b8a6]/15 border-[#14b8a6] text-[#2dd4bf]'
-                              : 'bg-[#0a111c] border-[#1f2e44] hover:border-[#14b8a6]/60 text-slate-200'
-                          }`}
-                        >
-                          <span>Move Stage</span>
-                          <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${expandedStageCardId === deal.id ? 'rotate-180 text-[#2dd4bf]' : 'text-slate-400'}`} />
-                        </button>
                       </div>
-
-                      {/* Bespoke Dark Inline Stage Tray for Mobile & Tablet (Replaces native OS select) */}
-                      {expandedStageCardId === deal.id && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="xl:hidden mt-3 pt-2.5 border-t border-[#1b283b] animate-fade-in"
-                        >
-                          <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-                              Move to Stage
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setExpandedStageCardId(null)}
-                              className="text-[10px] font-mono text-slate-500 hover:text-white cursor-pointer"
-                            >
-                              Close
-                            </button>
-                          </div>
-                          <div className="grid grid-cols-3 gap-1.5">
-                            {COLUMNS.map((c) => {
-                              const isCurrent = deal.stage === c.id;
-                              return (
-                                <button
-                                  key={c.id}
-                                  type="button"
-                                  onClick={() => {
-                                    handleQuickMove(deal.id, c.id);
-                                    setExpandedStageCardId(null);
-                                  }}
-                                  className={`py-1.5 px-2 rounded-lg text-[10px] font-mono font-bold border transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                                    isCurrent
-                                      ? c.id === 'lost'
-                                        ? 'bg-rose-500/20 border-rose-500 text-rose-300 shadow-sm shadow-rose-500/20'
-                                        : 'bg-[#14b8a6] border-[#14b8a6] text-slate-950 shadow-sm shadow-[#14b8a6]/25'
-                                      : 'bg-[#0b121e] border-[#1d2c42] text-slate-300 hover:border-[#14b8a6]/50 hover:text-white'
-                                  }`}
-                                >
-                                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isCurrent ? (c.id === 'lost' ? 'bg-rose-400' : 'bg-slate-950') : c.dotColor}`} />
-                                  <span className="truncate">{c.label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
 
                     </div>
                   );
@@ -750,18 +701,15 @@ export const CrmApp: React.FC = () => {
 
                 {/* Empty State / Drop Target Indicator */}
                 {colDeals.length === 0 && (
-                  <div className={`py-3.5 px-3 xl:py-4 xl:h-36 rounded-xl border border-dashed xl:border-2 flex items-center justify-between xl:flex-col xl:justify-center text-left xl:text-center transition-all duration-300 ${
+                  <div className={`h-36 rounded-xl border-2 border-dashed flex flex-col items-center justify-center p-4 text-center transition-all duration-300 ${
                     isOver 
                       ? isLostCol
                         ? 'border-rose-500 bg-[#1a0e14] text-rose-400'
                         : 'border-[#14b8a6] bg-[#0c1624] text-[#14b8a6]' 
                       : 'border-[#182334] text-slate-600'
                   }`}>
-                    <span className="text-[11px] xl:text-xs font-mono font-medium">
-                      <span className="hidden xl:inline">Drop deal here</span>
-                      <span className="xl:hidden">No active deals in {col.label}</span>
-                    </span>
-                    <span className="text-[10px] text-slate-500 xl:mt-1 hidden sm:inline">Updates stage to {col.label}</span>
+                    <span className="text-xs font-mono font-medium">Drop deal here</span>
+                    <span className="text-[10px] text-slate-500 mt-1">Updates stage to {col.label}</span>
                   </div>
                 )}
               </div>
@@ -1031,6 +979,61 @@ export const CrmApp: React.FC = () => {
             </div>
           </form>
         </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* FLOATING "MOVE TO" POPOVER MENU (Triggered by Card ••• Button) */}
+      {/* ========================================================================= */}
+      {moveMenu && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => setMoveMenu(null)}
+          />
+          <div
+            style={{ top: `${moveMenu.top}px`, right: `${moveMenu.right}px` }}
+            onClick={(e) => e.stopPropagation()}
+            className="fixed z-50 w-52 rounded-2xl bg-[#111923]/98 backdrop-blur-xl border border-[#243247] shadow-[0_20px_50px_rgba(0,0,0,0.85)] py-2 animate-fade-in"
+          >
+            <div className="px-4 pt-1 pb-2 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
+              Move To
+            </div>
+            <div className="space-y-0.5 px-1.5">
+              {COLUMNS.map((col) => {
+                const isCurrent = moveMenu.deal.stage === col.id;
+                return (
+                  <button
+                    key={col.id}
+                    type="button"
+                    disabled={isCurrent}
+                    onClick={() => {
+                      if (isCurrent) return;
+                      handleQuickMove(moveMenu.deal.id, col.id);
+                      setMoveMenu(null);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium transition-colors ${
+                      isCurrent
+                        ? 'text-slate-400/80 cursor-default'
+                        : 'text-slate-100 hover:bg-[#1a2535] hover:text-white cursor-pointer'
+                    }`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${col.dotColor} ${
+                        isCurrent ? 'opacity-50' : ''
+                      }`}
+                    />
+                    <span className="truncate">
+                      {col.label}
+                      {isCurrent && (
+                        <span className="text-slate-500 font-normal"> · current</span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
       )}
 
     </div>
