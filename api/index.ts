@@ -200,6 +200,83 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }
   }
 
+  // 4. Live System Architecture & Database Introspection (Serverless)
+  if (pathname.includes('/architecture') && req.method === 'GET') {
+    const pool = getCrmPool();
+    let dbConnected = false;
+    let dbName: string | null = null;
+    let pgVersion: string | null = null;
+    let liveTables: Array<{
+      name: string;
+      rowCount: number;
+      columns: Array<{ name: string; type: string }>;
+    }> = [];
+
+    if (pool) {
+      try {
+        const infoRes = await pool.query('SELECT current_database() AS db, version() AS ver;');
+        dbConnected = true;
+        dbName = infoRes.rows[0]?.db || null;
+        pgVersion = (infoRes.rows[0]?.ver || '').split(' ').slice(0, 2).join(' ') || null;
+
+        const colsRes = await pool.query(`
+          SELECT c.table_name, c.column_name, c.data_type, c.character_maximum_length
+          FROM information_schema.columns c
+          JOIN information_schema.tables t
+            ON t.table_name = c.table_name AND t.table_schema = c.table_schema
+          WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+          ORDER BY c.table_name, c.ordinal_position;
+        `);
+
+        const statsRes = await pool.query(`
+          SELECT relname AS table_name, COALESCE(n_live_tup, 0)::int AS row_count
+          FROM pg_stat_user_tables
+          WHERE schemaname = 'public';
+        `).catch(() => ({ rows: [] as any[] }));
+
+        const countsMap = new Map<string, number>();
+        for (const r of statsRes.rows) {
+          countsMap.set(r.table_name, Number(r.row_count) || 0);
+        }
+
+        const tblMap = new Map<string, Array<{ name: string; type: string }>>();
+        for (const row of colsRes.rows) {
+          const list = tblMap.get(row.table_name) || [];
+          const fmtType = row.character_maximum_length
+            ? `${String(row.data_type).toUpperCase()}(${row.character_maximum_length})`
+            : String(row.data_type).toUpperCase();
+          list.push({ name: row.column_name, type: fmtType });
+          tblMap.set(row.table_name, list);
+        }
+
+        liveTables = Array.from(tblMap.entries()).map(([name, columns]) => ({
+          name,
+          rowCount: countsMap.get(name) ?? 0,
+          columns
+        }));
+      } catch {
+        dbConnected = false;
+      }
+    }
+
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({
+      success: true,
+      timestamp: new Date().toISOString(),
+      runtime: {
+        nodeVersion: process.version,
+        platform: 'vercel-serverless',
+        uptimeSeconds: Math.round(process.uptime()),
+        dbConnected,
+        dbName,
+        pgVersion,
+        dbHost: 'Cloud / Supabase PostgreSQL'
+      },
+      liveTables
+    }));
+    return;
+  }
+
   // Fallback 404
   res.statusCode = 404;
   res.setHeader('Content-Type', 'application/json');

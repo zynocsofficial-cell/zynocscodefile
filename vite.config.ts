@@ -3,14 +3,48 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { handleApiRequest } from './server/api';
+import { scanSystemArchitecture } from './server/architectureScanner';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const VIRTUAL_ARCH_ID = 'virtual:zynocs-architecture';
+const RESOLVED_VIRTUAL_ARCH_ID = '\0' + VIRTUAL_ARCH_ID;
 
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
     react(),
+    {
+      name: 'zynocs-architecture-autogen',
+      resolveId(id) {
+        if (id === VIRTUAL_ARCH_ID) {
+          return RESOLVED_VIRTUAL_ARCH_ID;
+        }
+      },
+      load(id) {
+        if (id === RESOLVED_VIRTUAL_ARCH_ID) {
+          const snapshot = scanSystemArchitecture(__dirname);
+          return `export default ${JSON.stringify(snapshot)};`;
+        }
+      },
+      handleHotUpdate({ file, server }) {
+        if (
+          file.includes('/src/modules/') ||
+          file.includes('/src/services/') ||
+          file.includes('/src/db/') ||
+          file.includes('/server/') ||
+          file.includes('/api/') ||
+          file.endsWith('package.json') ||
+          file.endsWith('vercel.json')
+        ) {
+          const mod = server.moduleGraph.getModuleById(RESOLVED_VIRTUAL_ARCH_ID);
+          if (mod) {
+            server.moduleGraph.invalidateModule(mod);
+          }
+        }
+      }
+    },
     {
       name: 'zynocs-api-backend',
       configureServer(server) {
