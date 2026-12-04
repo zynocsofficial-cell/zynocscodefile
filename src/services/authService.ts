@@ -12,6 +12,7 @@ export interface AuthUser {
   role: string;
   subdomain: string;
   department?: string;
+  allowedApps?: string[];
   is2faEnabled?: boolean;
   authMethod?: string;
   token?: string;
@@ -70,6 +71,7 @@ class AuthService {
           role: data.user.role || (subdomain === 'directors' ? 'DIRECTOR' : 'STAFF'),
           subdomain: `${subdomain}.zynocs.com`,
           department: data.user.department || (subdomain === 'directors' ? 'Executive Board' : 'General'),
+          allowedApps: Array.isArray(data.user.allowedApps) ? data.user.allowedApps : undefined,
           token: this.generateToken(cleanEmail, subdomain, data.user)
         };
         this.saveSession(sessionUser);
@@ -183,6 +185,7 @@ class AuthService {
         role: payload.role || (subId === 'directors' ? 'DIRECTOR' : subId.toUpperCase()),
         subdomain: `${subId}.zynocs.com`,
         department: payload.department || (subId === 'directors' ? 'Executive Board' : 'General'),
+        allowedApps: Array.isArray(payload.allowedApps) ? payload.allowedApps : undefined,
         token
       };
       this.saveSession(user);
@@ -222,6 +225,7 @@ class AuthService {
       name: userMeta?.name,
       role: userMeta?.role,
       department: userMeta?.department,
+      allowedApps: userMeta?.allowedApps,
       iat: Math.floor(Date.now() / 1000),
       exp: Math.floor(Date.now() / 1000) + 86400 // 24 hours
     }));

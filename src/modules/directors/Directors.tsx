@@ -76,6 +76,7 @@ import { DirectorProfileSettings } from './profile/DirectorProfileSettings';
 import { RolesPreviewApp, SimulatedRoleConfig } from './apps/RolesPreviewApp';
 import { RoleDashboard } from '../auth/RoleDashboard';
 import { ExecutiveRevenueCockpit } from './dashboard/ExecutiveRevenueCockpit';
+import { getAllowedAppsForRole, getPositionPreset } from '@/services/rolePermissions';
 
 interface DirectorUser {
   id: string;
@@ -84,6 +85,7 @@ interface DirectorUser {
   role: string;
   subdomain: string;
   department?: string;
+  allowedApps?: string[];
 }
 
 interface DirectorsProps {
@@ -128,8 +130,13 @@ export const Directors: React.FC<DirectorsProps> = ({
   onSignOut,
   onNavigate
 }) => {
-  // Navigation States: Selected App (defaults to dashboard app) + Sidebar Collapsed (closed by default)
-  const [selectedApp, setSelectedApp] = useState<AppId | null>('dashboard');
+  const allowedAppSet = new Set(getAllowedAppsForRole(user.role, user.allowedApps));
+  const userPosition = getPositionPreset(user.role);
+
+  // Navigation States: Selected App (defaults to dashboard or first allowed app)
+  const [selectedApp, setSelectedApp] = useState<AppId | null>(
+    allowedAppSet.has('dashboard') ? 'dashboard' : null
+  );
   const [selectedAppsCategory, setSelectedAppsCategory] = useState<'all' | 'enterprise' | 'others'>('all');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
@@ -674,7 +681,9 @@ export const Directors: React.FC<DirectorsProps> = ({
                 <Logo className="h-8 w-auto shrink-0" />
                 <div className="flex flex-col">
                   <span className="text-base font-extrabold text-white tracking-tight leading-none">Zynocs</span>
-                  <span className="text-[11px] text-slate-400 font-medium tracking-wide lowercase mt-1">board member</span>
+                  <span className="text-[11px] text-cyan-400/90 font-medium tracking-wide lowercase mt-1 truncate max-w-[140px]">
+                    {userPosition.label}
+                  </span>
                 </div>
               </div>
               
@@ -725,7 +734,7 @@ export const Directors: React.FC<DirectorsProps> = ({
               <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
                 selectedApp === null ? 'bg-slate-950 text-cyan-300' : 'bg-slate-800 text-slate-300'
               }`}>
-                {APPS_LIST.length}
+                {APPS_LIST.filter((a) => allowedAppSet.has(a.id)).length}
               </span>
             </button>
           </div>
@@ -868,8 +877,9 @@ export const Directors: React.FC<DirectorsProps> = ({
           {/* VIEW B1: APPS CATALOG GRID (When "Apps" is clicked or selectedApp === null) */}
           {/* ========================================================================= */}
           {selectedApp === null && (() => {
-            const enterpriseApps = APPS_LIST.filter(a => a.category !== 'Others');
-            const otherApps = APPS_LIST.filter(a => a.category === 'Others');
+            const permittedApps = APPS_LIST.filter(a => allowedAppSet.has(a.id));
+            const enterpriseApps = permittedApps.filter(a => a.category !== 'Others');
+            const otherApps = permittedApps.filter(a => a.category === 'Others');
 
             return (
               <div className="space-y-8 animate-fade-in-up">
@@ -881,7 +891,7 @@ export const Directors: React.FC<DirectorsProps> = ({
                       Enterprise Management Applications
                     </h1>
                     <p className="text-xs sm:text-sm text-slate-400">
-                      Select an enterprise application below to open its dedicated cockpit and operational tools.
+                      Scoped for <strong className="text-cyan-300">{userPosition.label}</strong> ({permittedApps.length} permitted applications).
                     </p>
                   </div>
 
@@ -895,7 +905,7 @@ export const Directors: React.FC<DirectorsProps> = ({
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      All ({APPS_LIST.length})
+                      All ({permittedApps.length})
                     </button>
                     <button
                       onClick={() => setSelectedAppsCategory('enterprise')}

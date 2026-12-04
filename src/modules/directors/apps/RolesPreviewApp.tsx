@@ -79,21 +79,55 @@ export const RolesPreviewApp: React.FC<RolesPreviewAppProps> = ({ onLaunchRole }
       features: ['Phase 3 Sprint Deliverables', '6 Dedicated Engineers Assigned', 'SOC2 Type II & ISO 27001 Audits', 'Invoices & Billing Statement']
     },
     {
-      id: 'engineer',
-      title: 'Staff Software Engineer',
+      id: 'ui_ux',
+      title: 'UI / UX Product Designer',
       subdomain: 'work',
       workRole: 'engineer',
-      roleName: 'STAFF_SYSTEMS_ENGINEER',
-      userName: 'Aarav Sharma (Staff Engineer)',
-      userEmail: 'aarav@zynocs.com',
-      department: 'Engineering & Cloud Architecture',
-      badge: 'ENGINEERING TIER',
-      badgeColor: 'border-emerald-500/40 bg-emerald-950/40 text-emerald-400',
-      portalName: 'Engineering & CI/CD Workstation',
+      roleName: 'UI_UX_DESIGNER',
+      userName: 'Maya Lin (Principal UI/UX)',
+      userEmail: 'maya@zynocs.com',
+      department: 'UI/UX & Product Design',
+      badge: 'PRODUCT DESIGN',
+      badgeColor: 'border-fuchsia-500/40 bg-fuchsia-950/40 text-fuchsia-400',
+      portalName: 'Design Systems & Tasks Console',
       subdomainUrl: 'work.zynocs.com',
-      description: 'Software development cockpit with assigned Jira tickets, CI/CD pipeline health telemetry, production API latency, and Git pull requests.',
+      description: 'Interactive architecture & design blueprints, Kanban delivery tasks, client spec documents, and review meetings.',
+      icon: Layers,
+      features: ['Architecture & Designs Canvas', 'Sprint Design Tickets (Kanban)', 'Client Specs & Documents Vault', 'Meetings & Important Links']
+    },
+    {
+      id: 'frontend',
+      title: 'Frontend Software Developer',
+      subdomain: 'work',
+      workRole: 'engineer',
+      roleName: 'FRONTEND_DEVELOPER',
+      userName: 'Aarav Sharma (Frontend Lead)',
+      userEmail: 'aarav@zynocs.com',
+      department: 'Frontend Engineering',
+      badge: 'FRONTEND ENG',
+      badgeColor: 'border-emerald-500/40 bg-emerald-950/40 text-emerald-400',
+      portalName: 'Frontend & UI Delivery Workstation',
+      subdomainUrl: 'work.zynocs.com',
+      description: 'Frontend React/Tailwind delivery cockpit with live Kanban tasks, Git repositories, design specs, and Help Desk tickets.',
       icon: Code2,
-      features: ['Assigned Sprint Tickets (5 In Progress)', 'CI/CD Pipeline Health (99.8% Passing)', 'Production API Latency (42ms)', 'GitHub Pull Requests & Monorepos']
+      features: ['Tasks & Sprint Kanban Board', 'Code Repos & CI/CD Pipelines', 'Architecture & Designs Access', 'Help Desk & Bug Escalations']
+    },
+    {
+      id: 'backend',
+      title: 'Backend Software Developer',
+      subdomain: 'work',
+      workRole: 'engineer',
+      roleName: 'BACKEND_DEVELOPER',
+      userName: 'Vikram Joshi (Backend Systems)',
+      userEmail: 'vikram@zynocs.com',
+      department: 'Backend Systems Engineering',
+      badge: 'BACKEND ENG',
+      badgeColor: 'border-teal-500/40 bg-teal-950/40 text-teal-400',
+      portalName: 'Backend APIs & PostgreSQL Workstation',
+      subdomainUrl: 'work.zynocs.com',
+      description: 'API engineering workstation with live endpoint inventory, PostgreSQL schema inspection, Git repos, and sprint backlog.',
+      icon: Code2,
+      features: ['Live APIs & PostgreSQL Schema', 'Git Repositories & Docker CI', 'Backend Sprint Tasks', 'Production Help Desk & Escalations']
     },
     {
       id: 'hr',
@@ -189,7 +223,7 @@ export const RolesPreviewApp: React.FC<RolesPreviewAppProps> = ({ onLaunchRole }
               Role & Portal Simulator
             </span>
             <span className="text-xs text-slate-400 font-mono">
-              8 Enterprise Personas
+              {ROLES.length} Enterprise Positions
             </span>
           </div>
 

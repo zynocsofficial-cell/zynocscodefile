@@ -108,19 +108,40 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // Verify role permissions for requested subdomain
     const roleRes = await pool.query(
-      'SELECT role, department, status FROM user_roles WHERE user_id = $1 AND subdomain = $2 AND status = $3',
-      [user.id, subdomain, 'ACTIVE']
+      'SELECT role, department, status FROM user_roles WHERE user_id = $1 AND subdomain = $2',
+      [user.id, subdomain]
     );
 
-    if (subdomain === 'directors' && roleRes.rows.length === 0) {
+    const activeRow = roleRes.rows.find((r: any) => r.status === 'ACTIVE');
+    const isRevoked = !activeRow && roleRes.rows.some((r: any) => r.status === 'REVOKED');
+
+    if (isRevoked) {
+      res.statusCode = 403;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ error: 'Access Revoked: Your portal clearance has been suspended by an administrator.' }));
+      return;
+    }
+
+    if (subdomain === 'directors' && !activeRow) {
       res.statusCode = 403;
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ error: 'Access Denied: You do not hold an active Executive Board Director clearance.' }));
       return;
     }
 
-    const activeRole = roleRes.rows[0]?.role || (subdomain === 'directors' ? 'DIRECTOR' : 'STAFF');
-    const department = roleRes.rows[0]?.department || (subdomain === 'directors' ? 'Executive Board' : 'General');
+    let allowedApps: string[] | undefined = undefined;
+    try {
+      const permRes = await pool.query(
+        'SELECT allowed_apps FROM role_permissions WHERE user_id = $1',
+        [user.id]
+      );
+      if (permRes.rows[0]?.allowed_apps && Array.isArray(permRes.rows[0].allowed_apps)) {
+        allowedApps = permRes.rows[0].allowed_apps;
+      }
+    } catch (_) {}
+
+    const activeRole = activeRow?.role || (subdomain === 'directors' ? 'DIRECTOR' : 'STAFF');
+    const department = activeRow?.department || (subdomain === 'directors' ? 'Executive Board' : 'General');
 
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json');
@@ -133,7 +154,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         email: user.email,
         role: activeRole,
         subdomain: `${subdomain}.zynocs.com`,
-        department
+        department,
+        allowedApps
       }
     }));
   } catch (err: any) {

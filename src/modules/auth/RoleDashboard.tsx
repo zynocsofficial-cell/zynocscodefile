@@ -33,6 +33,24 @@ import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import { Section, SubdomainId } from '@/types';
 import { Logo } from '@/components/common/Logo';
 import { getRootDomainUrl } from '@/services/authService';
+import {
+  WorkspaceAppId,
+  getAllowedAppsForRole,
+  getPositionPreset,
+  resolveWorkRoleFromUser
+} from '@/services/rolePermissions';
+import { TasksApp } from '@/modules/directors/apps/TasksApp';
+import { CodeReposApp } from '@/modules/directors/apps/CodeReposApp';
+import { ArchitectureDesignsApp } from '@/modules/directors/apps/ArchitectureDesignsApp';
+import { DocumentsApp } from '@/modules/directors/apps/DocumentsApp';
+import { MeetingsCalendarApp } from '@/modules/directors/apps/MeetingsCalendarApp';
+import { HelpDeskApp } from '@/modules/directors/apps/HelpDeskApp';
+import { AccountsApp } from '@/modules/directors/apps/AccountsApp';
+import { EmployeesApp } from '@/modules/directors/apps/EmployeesApp';
+import { FreelancersApp } from '@/modules/directors/apps/FreelancersApp';
+import { ContactsApp } from '@/modules/directors/apps/ContactsApp';
+import { ImportantLinksApp } from '@/modules/directors/apps/ImportantLinksApp';
+import { CrmApp } from '@/modules/directors/apps/CrmApp';
 
 interface RoleDashboardProps {
   user: {
@@ -42,6 +60,7 @@ interface RoleDashboardProps {
     role: string;
     subdomain: string;
     department?: string;
+    allowedApps?: string[];
   };
   subdomain: SubdomainId;
   initialWorkRole?: 'engineer' | 'hr' | 'accountant' | 'pm';
@@ -60,16 +79,55 @@ export const RoleDashboard: React.FC<RoleDashboardProps> = ({
   onReturnToDirectors,
   onSwitchPerspective
 }) => {
-  // Role switcher for work employees to test different roles (HR, Software Engineer, Accountant, Project Manager)
-  const [activeWorkRole, setActiveWorkRole] = useState<'engineer' | 'hr' | 'accountant' | 'pm'>(initialWorkRole || 'engineer');
+  // Role switcher for work employees (auto-resolved from DB role + department)
+  const resolvedPosition = getPositionPreset(user.role);
+  const [activeWorkRole, setActiveWorkRole] = useState<'engineer' | 'hr' | 'accountant' | 'pm'>(
+    initialWorkRole || resolveWorkRoleFromUser(user.role, user.department)
+  );
+  const [activeWorkspaceApp, setActiveWorkspaceApp] = useState<'overview' | WorkspaceAppId>('overview');
   const [revokedStaff, setRevokedStaff] = useState<string[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const permittedWorkApps = getAllowedAppsForRole(user.role, user.allowedApps).filter((appId) =>
+    [
+      'tasks',
+      'code_repos',
+      'architecture',
+      'documents',
+      'meetings',
+      'helpdesk',
+      'accounts',
+      'employees',
+      'freelancers',
+      'contacts',
+      'links',
+      'crm'
+    ].includes(appId)
+  );
+
+  const WORKSPACE_APP_LABELS: Record<string, string> = {
+    tasks: 'Tasks & Kanban',
+    code_repos: 'Code Repos & CI/CD',
+    architecture: 'Architecture & Designs',
+    documents: 'Documents Vault',
+    meetings: 'Meetings & Calendar',
+    helpdesk: 'Help Desk',
+    accounts: 'Accounts & Finance',
+    employees: 'Workforce Directory',
+    freelancers: 'Freelancers Pool',
+    contacts: 'Contacts',
+    links: 'Important Links',
+    crm: 'CRM Pipeline'
+  };
 
   useEffect(() => {
     if (initialWorkRole) {
       setActiveWorkRole(initialWorkRole);
+    } else {
+      setActiveWorkRole(resolveWorkRoleFromUser(user.role, user.department));
     }
-  }, [initialWorkRole]);
+    setActiveWorkspaceApp('overview');
+  }, [initialWorkRole, user.role, user.department]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -129,7 +187,7 @@ export const RoleDashboard: React.FC<RoleDashboardProps> = ({
   const meta = subdomainTitles[subdomain] || subdomainTitles.work;
 
   return (
-    <div className="pb-16 min-h-screen bg-[#020617] text-slate-200 relative overflow-hidden">
+    <div className="pb-16 h-full min-h-screen overflow-y-auto bg-[#020617] text-slate-200 relative overflow-x-hidden">
       
       {/* Executive Simulation Mode Top Banner */}
       {onReturnToDirectors && (
@@ -255,7 +313,9 @@ export const RoleDashboard: React.FC<RoleDashboardProps> = ({
                 {meta.title}
               </h1>
               <p className="text-xs sm:text-sm text-slate-400">
-                Logged in as <strong className="text-white">{user.name}</strong> ({user.email}) • Node: <span className="font-mono text-brand-300">{subdomain}.zynocs.com</span>
+                Logged in as <strong className="text-white">{user.name}</strong> ({user.email}) • Position:{' '}
+                <strong className="text-cyan-300 font-mono">{resolvedPosition.label}</strong> • Node:{' '}
+                <span className="font-mono text-brand-300">{subdomain}.zynocs.com</span>
               </p>
             </div>
           </div>
@@ -287,10 +347,75 @@ export const RoleDashboard: React.FC<RoleDashboardProps> = ({
           </div>
         </div>
 
-        {/* WORK SUBDOMAIN: ROLE-BASED DASHBOARD (Engineers, HR, Accounting, PMs) */}
+        {/* WORK SUBDOMAIN: UNIFIED POSITION-SCOPED WORKSPACE & LIVE APPS */}
         {subdomain === 'work' && (
           <div className="space-y-6">
-            {/* Role Tab Selector */}
+            {/* Position Apps Bar (Live Scoped Permissions) */}
+            <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold text-cyan-300 uppercase tracking-wider font-mono block">
+                    Permitted Workspace Tools ({resolvedPosition.label})
+                  </span>
+                  <p className="text-xs text-slate-400">
+                    Access your live shared tools scoped for {user.department || resolvedPosition.department}.
+                  </p>
+                </div>
+                <span className="text-[11px] font-mono text-emerald-400 bg-emerald-950/40 border border-emerald-500/30 px-2.5 py-1 rounded-full self-start sm:self-auto">
+                  {permittedWorkApps.length} Live Apps Unlocked
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                <button
+                  onClick={() => setActiveWorkspaceApp('overview')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+                    activeWorkspaceApp === 'overview'
+                      ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
+                      : 'bg-slate-950 text-slate-300 border border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  Overview Cockpit
+                </button>
+                {permittedWorkApps.map((appId) => (
+                  <button
+                    key={appId}
+                    onClick={() => setActiveWorkspaceApp(appId)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+                      activeWorkspaceApp === appId
+                        ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                        : 'bg-slate-950 text-slate-300 border border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    {WORKSPACE_APP_LABELS[appId] || appId}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Embedded Real Shared App when selected */}
+            {activeWorkspaceApp !== 'overview' && (
+              <div className="animate-fade-in-up">
+                {activeWorkspaceApp === 'tasks' && <TasksApp />}
+                {activeWorkspaceApp === 'code_repos' && <CodeReposApp />}
+                {activeWorkspaceApp === 'architecture' && <ArchitectureDesignsApp />}
+                {activeWorkspaceApp === 'documents' && <DocumentsApp />}
+                {activeWorkspaceApp === 'meetings' && <MeetingsCalendarApp />}
+                {activeWorkspaceApp === 'helpdesk' && <HelpDeskApp />}
+                {activeWorkspaceApp === 'accounts' && <AccountsApp />}
+                {activeWorkspaceApp === 'employees' && <EmployeesApp />}
+                {activeWorkspaceApp === 'freelancers' && <FreelancersApp />}
+                {activeWorkspaceApp === 'contacts' && <ContactsApp />}
+                {activeWorkspaceApp === 'links' && <ImportantLinksApp />}
+                {activeWorkspaceApp === 'crm' && <CrmApp />}
+              </div>
+            )}
+
+            {/* Overview Cockpit for Position */}
+            {activeWorkspaceApp === 'overview' && (
+              <>
+            {/* Role Tab Selector (Shown during Director Simulation or quick role preview) */}
+            {onReturnToDirectors && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-slate-900/60 border border-slate-800">
               <div className="space-y-0.5">
                 <span className="text-xs font-bold text-slate-300 uppercase tracking-wider block">
@@ -305,13 +430,13 @@ export const RoleDashboard: React.FC<RoleDashboardProps> = ({
                 {[
                   { id: 'engineer', label: 'Software Engineer', icon: Code2 },
                   { id: 'hr', label: 'HR & Personnel', icon: Users },
-                  { id: 'accountant', label: 'Accountant', icon: DollarSign },
+                  { id: 'accountant', label: 'Accountant / CFO', icon: DollarSign },
                   { id: 'pm', label: 'Project Manager', icon: Briefcase }
                 ].map(r => (
                   <button
                     key={r.id}
                     onClick={() => setActiveWorkRole(r.id as any)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                       activeWorkRole === r.id
                         ? 'bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20'
                         : 'text-slate-400 hover:text-white'
@@ -323,6 +448,7 @@ export const RoleDashboard: React.FC<RoleDashboardProps> = ({
                 ))}
               </div>
             </div>
+            )}
 
             {/* 1. Software Engineer View */}
             {activeWorkRole === 'engineer' && (
@@ -589,6 +715,8 @@ export const RoleDashboard: React.FC<RoleDashboardProps> = ({
                   </div>
                 </div>
               </div>
+            )}
+              </>
             )}
           </div>
         )}

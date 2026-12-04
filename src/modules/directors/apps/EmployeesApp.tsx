@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Users, 
   Search, 
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react';
 import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import { auditLogService } from '@/services/auditLogService';
+import { POSITION_CATALOG, getPositionPreset } from '@/services/rolePermissions';
 
 export interface EmployeeProfile {
   id: string;
@@ -110,6 +112,9 @@ export const EmployeesApp: React.FC = () => {
   const [location, setLocation] = useState('Remote');
   const [skillsStr, setSkillsStr] = useState('');
   const [notes, setNotes] = useState('');
+  const [provisionPortalLogin, setProvisionPortalLogin] = useState(true);
+  const [portalPresetKey, setPortalPresetKey] = useState('FRONTEND_DEVELOPER');
+  const [portalPassword, setPortalPassword] = useState('Zynocs@2026!');
 
   useEffect(() => {
     try {
@@ -141,6 +146,9 @@ export const EmployeesApp: React.FC = () => {
     setLocation('Remote');
     setSkillsStr('');
     setNotes('');
+    setProvisionPortalLogin(true);
+    setPortalPresetKey('FRONTEND_DEVELOPER');
+    setPortalPassword('Zynocs@2026!');
     setEditingEmployee(null);
   };
 
@@ -241,6 +249,23 @@ export const EmployeesApp: React.FC = () => {
         notes: notes.trim()
       };
       setEmployees(prev => [newEmp, ...prev]);
+
+      if (provisionPortalLogin) {
+        const preset = getPositionPreset(portalPresetKey);
+        void fetch('/api/iam/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fullName: newEmp.name,
+            email: newEmp.email,
+            password: portalPassword || 'Zynocs@2026!',
+            role: preset.roleKey,
+            department: preset.department,
+            subdomain: preset.subdomain,
+            allowedApps: preset.allowedApps
+          })
+        }).catch(() => {});
+      }
 
       auditLogService.logAction({
         actor: {
@@ -508,24 +533,32 @@ export const EmployeesApp: React.FC = () => {
         </div>
       )}
 
-      {/* Add / Edit Employee Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-10 sm:pt-16 pb-12 bg-slate-950/85 backdrop-blur-md animate-fade-in overflow-y-auto">
-          <div className="w-full max-w-xl rounded-2xl bg-[#090f1a] border border-[#1f2d40] p-6 sm:p-7 space-y-4 shadow-2xl shadow-cyan-950/40 relative">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h4 className="text-base font-bold text-white flex items-center gap-2">
+      {/* Add / Edit Employee Modal (Rendered in document.body Portal for full-screen fit) */}
+      {isAddModalOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          onClick={() => setIsAddModalOpen(false)}
+          className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-2 sm:p-6 bg-slate-950/85 backdrop-blur-md animate-fade-in"
+        >
+          <form
+            onSubmit={handleSaveEmployee}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl rounded-2xl sm:rounded-3xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl shadow-cyan-950/40 relative max-h-[92dvh] sm:max-h-[88dvh] flex flex-col overflow-hidden"
+          >
+            <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-800 bg-[#090f1a]">
+              <h4 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
                 <Briefcase className="w-4 h-4 text-cyan-400" />
                 {editingEmployee ? 'Edit Employee Profile' : 'Register New Employee'}
               </h4>
               <button
+                type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 hover:text-white p-1 cursor-pointer"
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveEmployee} className="space-y-3.5">
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">Full Name *</label>
@@ -664,30 +697,92 @@ export const EmployeesApp: React.FC = () => {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white text-xs font-semibold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold shadow-md shadow-cyan-500/20 cursor-pointer"
-                >
-                  {editingEmployee ? 'Save Changes' : 'Create Profile'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+              {!editingEmployee && (
+                <div className="p-3.5 rounded-2xl bg-cyan-950/20 border border-cyan-500/30 space-y-3">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <div>
+                      <span className="text-xs font-bold text-cyan-300 block">
+                        Also Provision Live Portal Login (PostgreSQL IAM)
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        Automatically creates portal credentials & position permissions in Access Control.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={provisionPortalLogin}
+                      onChange={(e) => setProvisionPortalLogin(e.target.checked)}
+                      className="w-4 h-4 rounded bg-slate-900 border-slate-700 text-cyan-500 cursor-pointer shrink-0"
+                    />
+                  </label>
+
+                  {provisionPortalLogin && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                      <div>
+                        <label className="block text-[11px] font-mono text-slate-300 mb-1">Position Permission Preset</label>
+                        <select
+                          value={portalPresetKey}
+                          onChange={(e) => {
+                            setPortalPresetKey(e.target.value);
+                            const p = getPositionPreset(e.target.value);
+                            if (!role.trim()) setRole(p.label);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-cyan-500"
+                        >
+                          {POSITION_CATALOG.map((p) => (
+                            <option key={p.roleKey} value={p.roleKey}>
+                              {p.label} ({p.subdomain}.zynocs.com)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-mono text-slate-300 mb-1">Initial Portal Password</label>
+                        <input
+                          type="text"
+                          value={portalPassword}
+                          onChange={(e) => setPortalPassword(e.target.value)}
+                          placeholder="Zynocs@2026!"
+                          className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+            </div>
+
+            <div className="shrink-0 px-4 sm:px-6 py-3.5 border-t border-slate-800 bg-[#070c16] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                className="px-4 py-2.5 sm:py-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold cursor-pointer text-center"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2.5 sm:py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold shadow-md shadow-cyan-500/20 cursor-pointer text-center"
+              >
+                {editingEmployee ? 'Save Changes' : 'Create Profile'}
+              </button>
+            </div>
+          </form>
+        </div>,
+        document.body
       )}
 
       {/* Inspect Employee Details Modal */}
-      {inspectingEmployee && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-10 sm:pt-16 pb-12 bg-slate-950/85 backdrop-blur-md animate-fade-in overflow-y-auto">
-          <div className="max-w-lg w-full p-6 sm:p-7 rounded-2xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl space-y-5">
+      {inspectingEmployee && typeof document !== 'undefined' && createPortal(
+        <div
+          onClick={() => setInspectingEmployee(null)}
+          className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-2 sm:p-6 bg-slate-950/85 backdrop-blur-md animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-lg w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-7 rounded-2xl sm:rounded-3xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl space-y-5"
+          >
             <div className="flex items-start justify-between pb-4 border-b border-slate-800">
               <div className="flex items-center gap-3">
                 <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-cyan-600 to-indigo-600 text-white font-mono font-bold text-lg flex items-center justify-center shadow-lg">
@@ -762,14 +857,14 @@ export const EmployeesApp: React.FC = () => {
               </div>
             )}
 
-            <div className="pt-2 flex items-center justify-between border-t border-slate-800">
+            <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 border-t border-slate-800">
               <button
                 onClick={() => {
                   const emp = inspectingEmployee;
                   setInspectingEmployee(null);
                   handleOpenEditModal(emp);
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                className="px-4 py-2.5 sm:py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Edit3 className="w-3.5 h-3.5 text-cyan-400" />
                 <span>Edit Profile</span>
@@ -777,13 +872,14 @@ export const EmployeesApp: React.FC = () => {
 
               <button
                 onClick={() => setInspectingEmployee(null)}
-                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold cursor-pointer"
+                className="px-4 py-2.5 sm:py-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold cursor-pointer text-center"
               >
                 Close File
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

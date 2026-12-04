@@ -1,11 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import pg from 'pg';
+import bcrypt from 'bcryptjs';
 import loginHandler from './auth/login.js';
 
 const { Pool } = pg;
 
 let crmPool: any = null;
 let crmTableReady = false;
+let iamTablesReady = false;
 
 function getCrmPool() {
   const connectionString = process.env.DATABASE_URL;
@@ -41,6 +43,20 @@ async function ensureCrmTable(pool: any) {
     );
   `);
   crmTableReady = true;
+}
+
+async function ensureIamTables(pool: any) {
+  if (!pool || iamTablesReady) return;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS role_permissions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id UUID UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role_key VARCHAR(80) NOT NULL,
+      allowed_apps JSONB NOT NULL DEFAULT '[]'::jsonb,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `);
+  iamTablesReady = true;
 }
 
 const parseJsonBody = (req: IncomingMessage): Promise<any> => {
@@ -275,6 +291,209 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       liveTables
     }));
     return;
+  }
+
+  // 5. IAM Users & Role Provisioning (/api/iam/users)
+  if (pathname.includes('/iam/users')) {
+    const pool = getCrmPool();
+    if (!pool) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ error: 'DATABASE_URL not configured.' }));
+      return;
+    }
+
+    await ensureIamTables(pool);
+
+    if (req.method === 'GET') {
+      try {
+        const dbRes = await pool.query(`
+          SELECT
+            ur.id AS role_id,
+            u.id AS user_id,
+            u.full_name,
+            u.email,
+            u.is_2fa_enabled,
+            u.created_at,
+            ur.role,
+            ur.subdomain,
+            ur.department,
+            ur.status,
+            ur.assigned_at,
+            rp.allowed_apps
+          FROM user_roles ur
+          JOIN users u ON u.id = ur.user_id
+          LEFT JOIN role_permissions rp ON rp.user_id = u.id
+          ORDER BY ur.assigned_at DESC NULLS LAST, u.created_at DESC;
+        `);
+        const users = dbRes.rows.map((r: any) => ({
+          id: r.role_id,
+          userId: r.user_id,
+          name: r.full_name,
+          email: r.email,
+          role: r.role,
+          subdomain: r.subdomain,
+          department: r.department || 'General',
+          is2fa: Boolean(r.is_2fa_enabled),
+          status: r.status === 'REVOKED' ? 'REVOKED' : 'ACTIVE',
+          allowedApps: Array.isArray(r.allowed_apps) ? r.allowed_apps : null,
+          assignedAt: r.assigned_at || r.created_at
+        }));
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, source: 'postgres', users }));
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Failed to load IAM users', details: err?.message }));
+      }
+      return;
+    }
+
+    if (req.method === 'POST') {
+      try {
+        const body = await parseJsonBody(req);
+        const { email, fullName, password, role, subdomain = 'work', department = 'Engineering', allowedApps } = body;
+        if (!email || !fullName || !role) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: 'Name, email, and role are required.' }));
+          return;
+        }
+        const cleanEmail = String(email).toLowerCase().trim();
+        const salt = await bcrypt.genSalt(10);
+        const hash = await bcrypt.hash(String(password || 'Zynocs@2026!'), salt);
+
+        const userRes = await pool.query(`
+          INSERT INTO users (email, password_hash, full_name, is_2fa_enabled)
+          VALUES ($1, $2, $3, $4)
+          ON CONFLICT (email) DO UPDATE SET
+            full_name = EXCLUDED.full_name,
+            password_hash = CASE WHEN $5 <> '' THEN EXCLUDED.password_hash ELSE users.password_hash END,
+            updated_at = NOW()
+          RETURNING id, email, full_name, is_2fa_enabled;
+        `, [cleanEmail, hash, String(fullName).trim(), false, password ? 'reset' : '']);
+
+        const user = userRes.rows[0];
+        const roleInsert = await pool.query(`
+          INSERT INTO user_roles (user_id, subdomain, role, department, status)
+          VALUES ($1, $2, $3, $4, 'ACTIVE')
+          ON CONFLICT (user_id, subdomain, role) DO UPDATE SET
+            department = EXCLUDED.department,
+            status = 'ACTIVE',
+            revoked_at = NULL
+          RETURNING id, role, subdomain, department, status, assigned_at;
+        `, [user.id, subdomain, role, department]);
+
+        if (Array.isArray(allowedApps)) {
+          await pool.query(`
+            INSERT INTO role_permissions (user_id, role_key, allowed_apps, updated_at)
+            VALUES ($1, $2, $3::jsonb, NOW())
+            ON CONFLICT (user_id) DO UPDATE SET
+              role_key = EXCLUDED.role_key,
+              allowed_apps = EXCLUDED.allowed_apps,
+              updated_at = NOW();
+          `, [user.id, role, JSON.stringify(allowedApps)]);
+        }
+
+        const roleRow = roleInsert.rows[0];
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({
+          success: true,
+          user: {
+            id: roleRow.id,
+            userId: user.id,
+            name: user.full_name,
+            email: user.email,
+            role: roleRow.role,
+            subdomain: roleRow.subdomain,
+            department: roleRow.department,
+            is2fa: Boolean(user.is_2fa_enabled),
+            status: 'ACTIVE',
+            allowedApps: Array.isArray(allowedApps) ? allowedApps : null,
+            assignedAt: roleRow.assigned_at
+          }
+        }));
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Provisioning failed', details: err?.message }));
+      }
+      return;
+    }
+
+    if (req.method === 'PATCH' || req.method === 'PUT') {
+      try {
+        const body = await parseJsonBody(req);
+        const { id, userId, status, role, department, subdomain, fullName, password, allowedApps } = body;
+        if (!id) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: 'Role id required.' }));
+          return;
+        }
+        if (status) {
+          await pool.query(
+            `UPDATE user_roles SET status = $1, revoked_at = CASE WHEN $1 = 'REVOKED' THEN NOW() ELSE NULL END WHERE id = $2`,
+            [status, id]
+          );
+        }
+        if (role || department || subdomain) {
+          await pool.query(
+            `UPDATE user_roles SET role = COALESCE($1, role), department = COALESCE($2, department), subdomain = COALESCE($3, subdomain) WHERE id = $4`,
+            [role || null, department || null, subdomain || null, id]
+          );
+        }
+        if (userId && (fullName || password)) {
+          if (password) {
+            const salt = await bcrypt.genSalt(10);
+            const hash = await bcrypt.hash(String(password), salt);
+            await pool.query(
+              `UPDATE users SET full_name = COALESCE($1, full_name), password_hash = $2, updated_at = NOW() WHERE id = $3`,
+              [fullName || null, hash, userId]
+            );
+          } else if (fullName) {
+            await pool.query(`UPDATE users SET full_name = $1, updated_at = NOW() WHERE id = $2`, [fullName, userId]);
+          }
+        }
+        if (userId && Array.isArray(allowedApps)) {
+          await pool.query(`
+            INSERT INTO role_permissions (user_id, role_key, allowed_apps, updated_at)
+            VALUES ($1, $2, $3::jsonb, NOW())
+            ON CONFLICT (user_id) DO UPDATE SET
+              role_key = COALESCE($2, role_permissions.role_key),
+              allowed_apps = EXCLUDED.allowed_apps,
+              updated_at = NOW();
+          `, [userId, role || 'CUSTOM', JSON.stringify(allowedApps)]);
+        }
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, id }));
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Update failed', details: err?.message }));
+      }
+      return;
+    }
+
+    if (req.method === 'DELETE') {
+      const roleId = url.searchParams.get('id');
+      if (!roleId) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Role id required.' }));
+        return;
+      }
+      try {
+        await pool.query('DELETE FROM user_roles WHERE id = $1', [roleId]);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, id: roleId }));
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Delete failed', details: err?.message }));
+      }
+      return;
+    }
   }
 
   // Fallback 404

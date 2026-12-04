@@ -69,6 +69,31 @@ CREATE TABLE IF NOT EXISTS sponsor_campaigns (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- 6. CRM Client Deal Pipeline (directors.zynocs.com & Contact Intake)
+CREATE TABLE IF NOT EXISTS crm_deals (
+    id VARCHAR(100) PRIMARY KEY,
+    company VARCHAR(255) NOT NULL,
+    title VARCHAR(500) NOT NULL,
+    amount NUMERIC(10, 2) NOT NULL DEFAULT 25.0,
+    stage VARCHAR(50) NOT NULL DEFAULT 'lead',
+    probability INT NOT NULL DEFAULT 10,
+    date VARCHAR(100) NOT NULL DEFAULT 'Today',
+    assignee VARCHAR(100) NOT NULL DEFAULT 'MK',
+    avatar_color VARCHAR(100),
+    assignee_color VARCHAR(100),
+    is_hot BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 7. Position & Per-User App Permissions Matrix
+CREATE TABLE IF NOT EXISTS role_permissions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role_key VARCHAR(80) NOT NULL,
+    allowed_apps JSONB NOT NULL DEFAULT '[]'::jsonb,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- ==============================================================================
 -- INITIAL FOUNDER & SEED DATA
 -- ==============================================================================
