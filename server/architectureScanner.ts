@@ -180,6 +180,7 @@ function extractStandaloneApiFiles(rootDir: string): ArchApiEndpoint[] {
   for (const rel of files) {
     if (rel === 'api/index.ts' || rel === 'api/index.js') continue;
     const content = safeReadFile(path.join(rootDir, rel));
+    if (!/export\s+default\s+/.test(content)) continue;
     const routePath = '/' + rel.replace(/\.(ts|js)$/, '');
 
     const methods = new Set<string>();

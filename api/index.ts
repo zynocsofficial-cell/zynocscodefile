@@ -2,6 +2,11 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import pg from 'pg';
 import bcrypt from 'bcryptjs';
 import loginHandler from './auth/login.js';
+import {
+  loadLocalDotEnv,
+  processBotMessage,
+  sendWhatsAppCloudReply
+} from './bot/engine.js';
 
 const { Pool } = pg;
 
@@ -492,6 +497,95 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ error: 'Delete failed', details: err?.message }));
       }
+      return;
+    }
+  }
+
+  // 6. Unified Omnichannel AI Bot (Homepage Chat & Future Channels)
+  if (pathname.includes('/bot/chat') && req.method === 'POST') {
+    const pool = getCrmPool();
+    try {
+      const body = await parseJsonBody(req);
+      const { sessionId, message, channel = 'web_chat', senderName } = body;
+
+      if (!message || !String(message).trim()) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Message text is required.' }));
+        return;
+      }
+
+      const sid = String(sessionId || `web-${Date.now()}`);
+      const result = await processBotMessage({
+        pool,
+        sessionId: sid,
+        channel,
+        userMessage: String(message),
+        senderName
+      });
+
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: true, sessionId: sid, ...result }));
+    } catch (err: any) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ error: 'Bot chat error', details: err?.message }));
+    }
+    return;
+  }
+
+  // 7. WhatsApp Cloud API Webhook (Shared AI Brain -> CRM Lead Pipeline)
+  if (pathname.includes('/whatsapp/webhook')) {
+    loadLocalDotEnv();
+    const pool = getCrmPool();
+
+    if (req.method === 'GET') {
+      const mode = url.searchParams.get('hub.mode');
+      const token = url.searchParams.get('hub.verify_token');
+      const challenge = url.searchParams.get('hub.challenge');
+      const verifySecret = (process.env.WHATSAPP_VERIFY_TOKEN || 'zynocs_whatsapp_verify_2026').trim();
+
+      if (mode === 'subscribe' && token === verifySecret && challenge) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/plain');
+        res.end(challenge);
+        return;
+      }
+      res.statusCode = 403;
+      res.end('Verification failed');
+      return;
+    }
+
+    if (req.method === 'POST') {
+      try {
+        const body = await parseJsonBody(req);
+        const value = body?.entry?.[0]?.changes?.[0]?.value;
+        const msg = value?.messages?.[0];
+
+        if (msg && msg.type === 'text' && msg.text?.body) {
+          const fromPhone = String(msg.from || '').trim();
+          const contactName = value?.contacts?.[0]?.profile?.name || '';
+          const textBody = String(msg.text.body).trim();
+
+          if (fromPhone && textBody) {
+            const result = await processBotMessage({
+              pool,
+              sessionId: `wa-${fromPhone}`,
+              channel: 'whatsapp',
+              userMessage: textBody,
+              senderName: contactName,
+              senderPhone: fromPhone
+            });
+
+            await sendWhatsAppCloudReply(fromPhone, result.reply);
+          }
+        }
+      } catch {
+        // Always return 200 to Meta webhook so it doesn't retry loop
+      }
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ received: true }));
       return;
     }
   }

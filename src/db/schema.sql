@@ -94,6 +94,17 @@ CREATE TABLE IF NOT EXISTS role_permissions (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- 8. Unified Omnichannel AI Bot Sessions (Homepage Chatbot + WhatsApp Cloud API)
+CREATE TABLE IF NOT EXISTS bot_sessions (
+    session_id VARCHAR(120) PRIMARY KEY,
+    channel VARCHAR(30) NOT NULL DEFAULT 'web_chat',
+    messages JSONB NOT NULL DEFAULT '[]'::jsonb,
+    lead_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+    lead_forwarded BOOLEAN DEFAULT FALSE,
+    lead_deal_id VARCHAR(100),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- ==============================================================================
 -- INITIAL FOUNDER & SEED DATA
 -- ==============================================================================

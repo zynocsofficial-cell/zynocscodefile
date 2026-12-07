@@ -2,6 +2,13 @@ import pg from 'pg';
 import bcrypt from 'bcryptjs';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { scanSystemArchitecture } from './architectureScanner.ts';
+import {
+  loadLocalDotEnv,
+  processBotMessage,
+  sendWhatsAppCloudReply
+} from '../api/bot/engine.ts';
+
+loadLocalDotEnv();
 
 const { Pool } = pg;
 
@@ -762,6 +769,106 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
         res.statusCode = 500;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ error: 'Failed to remove role', details: err?.message }));
+        return true;
+      }
+    }
+  }
+
+  // 7. Unified Omnichannel AI Bot (Homepage Chat & Future Channels)
+  if (pathname === '/api/bot/chat' && req.method === 'POST') {
+    try {
+      const body = await parseBody(req);
+      const { sessionId, message, channel = 'web_chat', senderName } = body;
+
+      if (!message || !String(message).trim()) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Message text is required.' }));
+        return true;
+      }
+
+      const sid = String(sessionId || `web-${Date.now()}`);
+      const result = await processBotMessage({
+        pool,
+        sessionId: sid,
+        channel,
+        userMessage: String(message),
+        senderName,
+        onDealCreated: (deal) => {
+          deletedCrmDealIds.delete(deal.id);
+          sharedCrmDeals.unshift(deal);
+        }
+      });
+
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: true, sessionId: sid, ...result }));
+      return true;
+    } catch (err: any) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ error: 'Bot chat error', details: err?.message }));
+      return true;
+    }
+  }
+
+  // 8. WhatsApp Cloud API Webhook (Uses the exact same AI Bot + CRM Pipeline)
+  if (pathname === '/api/whatsapp/webhook') {
+    loadLocalDotEnv();
+
+    if (req.method === 'GET') {
+      const mode = url.searchParams.get('hub.mode');
+      const token = url.searchParams.get('hub.verify_token');
+      const challenge = url.searchParams.get('hub.challenge');
+      const verifySecret = (process.env.WHATSAPP_VERIFY_TOKEN || 'zynocs_whatsapp_verify_2026').trim();
+
+      if (mode === 'subscribe' && token === verifySecret && challenge) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/plain');
+        res.end(challenge);
+        return true;
+      }
+      res.statusCode = 403;
+      res.end('Verification failed');
+      return true;
+    }
+
+    if (req.method === 'POST') {
+      try {
+        const body = await parseBody(req);
+        const value = body?.entry?.[0]?.changes?.[0]?.value;
+        const msg = value?.messages?.[0];
+
+        if (msg && msg.type === 'text' && msg.text?.body) {
+          const fromPhone = String(msg.from || '').trim();
+          const contactName = value?.contacts?.[0]?.profile?.name || '';
+          const textBody = String(msg.text.body).trim();
+
+          if (fromPhone && textBody) {
+            const result = await processBotMessage({
+              pool,
+              sessionId: `wa-${fromPhone}`,
+              channel: 'whatsapp',
+              userMessage: textBody,
+              senderName: contactName,
+              senderPhone: fromPhone,
+              onDealCreated: (deal) => {
+                deletedCrmDealIds.delete(deal.id);
+                sharedCrmDeals.unshift(deal);
+              }
+            });
+
+            await sendWhatsAppCloudReply(fromPhone, result.reply);
+          }
+        }
+
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ received: true }));
+        return true;
+      } catch (err: any) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ received: true, warning: err?.message }));
         return true;
       }
     }
