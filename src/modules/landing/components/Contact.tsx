@@ -1,23 +1,23 @@
 import React, { useState } from 'react';
-import { 
-  Mail, 
-  Phone, 
-  MapPin, 
-  Send, 
-  CheckCircle2, 
-  Loader2, 
-  ShieldCheck, 
-  Clock, 
-  Sparkles, 
-  Calendar, 
-  ArrowRight, 
-  Copy, 
-  Check, 
-  Globe, 
-  Building2, 
-  Lock, 
-  MessageSquare, 
-  ChevronDown, 
+import {
+  Mail,
+  Phone,
+  MapPin,
+  Send,
+  CheckCircle2,
+  Loader2,
+  ShieldCheck,
+  Clock,
+  Sparkles,
+  Calendar,
+  ArrowRight,
+  Copy,
+  Check,
+  Globe,
+  Building2,
+  Lock,
+  MessageSquare,
+  ChevronDown,
   ExternalLink,
   Code2,
   Server,
@@ -38,7 +38,7 @@ interface ContactProps {
 
 export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
   const [formState, setFormState] = useState<'idle' | 'submitting' | 'success'>('idle');
-  
+
   // Form fields
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -46,7 +46,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
   const [selectedService, setSelectedService] = useState('Web Architecture');
   const [message, setMessage] = useState('');
   const [ndaRequested, setNdaRequested] = useState(true);
-  
+
   // Copy feedback states
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedPhone, setCopiedPhone] = useState(false);
@@ -77,7 +77,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormState('submitting');
-    
+
     try {
       const dealCompany = company.trim() || (name.trim() ? `${name.trim()}` : 'Inbound Enterprise Lead');
       const cleanMessage = message.trim();
@@ -192,7 +192,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-blue-600/5 rounded-full blur-[160px] pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        
+
         {/* Header Section */}
         <div className="text-center max-w-3xl mx-auto mb-16 sm:mb-20">
           <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-xs font-mono font-medium tracking-wide mb-6">
@@ -211,24 +211,24 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
           </h1>
 
           <p className="text-base sm:text-lg text-slate-300 leading-relaxed">
-            Connect directly with senior systems architects and engineering leads. 
+            Connect directly with senior systems architects and engineering leads.
             Zero sales gatekeepers, guaranteed response in less than 12 hours, and complete technical confidentiality.
           </p>
         </div>
 
         {/* Main Grid: Info Hub & Interactive Form */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 mb-24 items-start">
-          
+
           {/* Left Column (5 cols): Direct Hub, SLA & Subdomains */}
           <div className="lg:col-span-5 space-y-6">
-            
+
             {/* Primary Contact Channels Card */}
             <div className="p-6 sm:p-8 rounded-3xl bg-slate-900/70 border border-slate-800/80 backdrop-blur-xl shadow-xl space-y-6">
               <h3 className="text-lg font-bold text-white flex items-center gap-2.5">
                 <Sparkles className="w-5 h-5 text-brand-400" />
                 Direct Communication Hub
               </h3>
-              
+
               {/* Email */}
               <div className="group p-4 rounded-2xl bg-slate-950/60 border border-slate-800/60 hover:border-brand-500/40 transition-all">
                 <div className="flex items-start justify-between">
@@ -268,24 +268,51 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
                     <div>
                       <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Global Hotline</span>
                       <div className="flex flex-col gap-0.5">
-                        <a href="tel:+916301987627" className="text-sm sm:text-base font-bold text-white hover:text-accent-300 transition-colors font-mono">
-                          +91-6301987627
-                        </a>
-                        <a href="tel:+919989283869" className="text-sm sm:text-base font-bold text-white hover:text-accent-300 transition-colors font-mono">
-                          +91-9989283869
+                        <a href="tel:+916300438109" className="text-sm sm:text-base font-bold text-white hover:text-accent-300 transition-colors font-mono">
+                          +91-6300438109
                         </a>
                       </div>
                     </div>
                   </div>
                   <button
-                    onClick={() => handleCopy('+91-6301987627, +91-9989283869', 'phone')}
-                    title="Copy Phone Numbers"
+                    onClick={() => handleCopy('+91 6300 438 109', 'phone')}
+                    title="Copy Phone Number"
                     className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
                   >
                     {copiedPhone ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
+
+              {/* WhatsApp Business Direct Chat */}
+              <a
+                href="https://wa.me/916300438109?text=Hello%20Zynocs%2C%20I%20would%20like%20to%20discuss%20a%20project."
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group block p-4 rounded-2xl bg-emerald-950/20 border border-emerald-500/30 hover:border-emerald-400/60 hover:bg-emerald-950/35 transition-all"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 group-hover:scale-110 transition-transform shrink-0">
+                      <MessageSquare className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">WhatsApp Business</span>
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      </div>
+                      <span className="text-sm sm:text-base font-bold text-white block mt-0.5 truncate">
+                        Chat on WhatsApp
+                      </span>
+                      <span className="text-xs text-slate-400 font-mono block">+91-6300438109</span>
+                    </div>
+                  </div>
+                  <span className="px-3 py-1.5 rounded-xl bg-emerald-500 group-hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1 shrink-0 shadow-md shadow-emerald-500/20 transition-all">
+                    <span>Chat</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </a>
 
               {/* Global HQ */}
               <div className="group p-4 rounded-2xl bg-slate-950/60 border border-slate-800/60 hover:border-purple-500/40 transition-all">
@@ -322,9 +349,9 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
               <p className="text-xs text-slate-400 mb-4">
                 Looking for specific departments? Access our dedicated infrastructure hubs:
               </p>
-              
+
               <div className="grid grid-cols-2 gap-2.5">
-                <button 
+                <button
                   type="button"
                   onClick={() => onNavigate ? onNavigate(Section.Auth, 'client') : window.open('https://client.zynocs.com', '_blank')}
                   className="p-3 rounded-xl bg-slate-950/50 border border-slate-800 hover:border-brand-500/40 hover:bg-slate-800/40 transition-all group text-left"
@@ -336,7 +363,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
                   <span className="text-[10px] text-slate-500 font-mono">client.zynocs.com</span>
                 </button>
 
-                <button 
+                <button
                   type="button"
                   onClick={() => onNavigate ? onNavigate(Section.Auth, 'work') : window.open('https://work.zynocs.com', '_blank')}
                   className="p-3 rounded-xl bg-slate-950/50 border border-slate-800 hover:border-emerald-500/40 hover:bg-slate-800/40 transition-all group text-left"
@@ -348,7 +375,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
                   <span className="text-[10px] text-slate-500 font-mono">work.zynocs.com</span>
                 </button>
 
-                <button 
+                <button
                   type="button"
                   onClick={() => onNavigate ? onNavigate(Section.Auth, 'ads') : window.open('https://ads.zynocs.com', '_blank')}
                   className="p-3 rounded-xl bg-slate-950/50 border border-slate-800 hover:border-purple-500/40 hover:bg-slate-800/40 transition-all group text-left"
@@ -360,7 +387,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
                   <span className="text-[10px] text-slate-500 font-mono">ads.zynocs.com</span>
                 </button>
 
-                <button 
+                <button
                   type="button"
                   onClick={() => onNavigate ? onNavigate(Section.Auth, 'sponsors') : window.open('https://sponsors.zynocs.com', '_blank')}
                   className="p-3 rounded-xl bg-slate-950/50 border border-slate-800 hover:border-amber-500/40 hover:bg-slate-800/40 transition-all group text-left"
@@ -378,11 +405,11 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
 
           {/* Right Column (7 cols): The Interactive Project Scoping Form */}
           <div className="lg:col-span-7">
-            <SpotlightCard 
+            <SpotlightCard
               spotlightColor="rgba(56, 189, 248, 0.12)"
               className="p-6 sm:p-10 rounded-3xl bg-slate-900/80 border border-slate-800 backdrop-blur-2xl shadow-2xl relative"
             >
-              
+
               {formState === 'success' ? (
                 /* Success State Screen */
                 <div className="py-12 px-4 text-center space-y-6 animate-fade-in-up">
@@ -439,7 +466,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
               ) : (
                 /* Interactive Form Screen */
                 <form onSubmit={handleSubmit} className="space-y-6">
-                  
+
                   <div>
                     <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight">
                       Project Scoping & Feasibility Intake
@@ -463,11 +490,10 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
                             type="button"
                             key={srv.label}
                             onClick={() => setSelectedService(srv.label)}
-                            className={`p-2.5 rounded-xl text-left border text-xs font-semibold transition-all flex items-center gap-2 ${
-                              isSelected
-                                ? 'bg-brand-500/15 border-brand-500 text-white shadow-lg shadow-brand-500/15'
-                                : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                            }`}
+                            className={`p-2.5 rounded-xl text-left border text-xs font-semibold transition-all flex items-center gap-2 ${isSelected
+                              ? 'bg-brand-500/15 border-brand-500 text-white shadow-lg shadow-brand-500/15'
+                              : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                              }`}
                           >
                             <Icon className={`w-4 h-4 shrink-0 ${isSelected ? 'text-brand-400' : 'text-slate-500'}`} />
                             <span className="truncate">{srv.label}</span>

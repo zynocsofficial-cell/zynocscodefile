@@ -6,6 +6,7 @@ import {
   Linkedin, 
   Github, 
   Mail, 
+  MessageSquare,
   ArrowUpRight, 
   ShieldCheck, 
   Activity,
@@ -80,6 +81,16 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               >
                 <Mail className="h-4 w-4" />
               </button>
+              <a
+                href="https://wa.me/916300438109?text=Hello%20Zynocs%2C%20I%20would%20like%20to%20discuss%20a%20project."
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Chat on WhatsApp"
+                title="Chat on WhatsApp Business (+91 6300 438 109)"
+                className="text-emerald-400 hover:text-white transition-all bg-emerald-950/40 hover:bg-emerald-500/20 p-2.5 rounded-xl border border-emerald-500/30 hover:border-emerald-400/60 hover:shadow-lg"
+              >
+                <MessageSquare className="h-4 w-4" />
+              </a>
             </div>
           </div>
 
