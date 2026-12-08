@@ -39,8 +39,8 @@ export const blogsData: BlogPostItem[] = [
     excerpt: 'How we migrated a Fortune 500 financial institution from a monolithic mainframe to a microservices mesh using Kubernetes and Rust, reducing transaction latency by 94%.',
     category: 'Cloud Engineering',
     author: {
-      name: 'Mohammed Khaja Moinuddin',
-      role: 'Founder & Principal Systems Architect',
+      name: 'Zynocs Cloud Engineering',
+      role: 'Principal Systems Architecture',
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200&h=200'
     },
     date: 'Oct 12, 2024',
@@ -105,8 +105,8 @@ pub async fn process_settlement(
     excerpt: 'Exploring practical use cases for LLMs in supply chain optimization, automated document parsing, and predictive maintenance.',
     category: 'Artificial Intelligence',
     author: {
-      name: 'Yousuf Mohammed Jaleel',
-      role: 'CEO & Head of Technology',
+      name: 'Zynocs AI Engineering',
+      role: 'Applied Machine Learning',
       avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=200&h=200'
     },
     date: 'Oct 08, 2024',
@@ -146,8 +146,8 @@ pub async fn process_settlement(
     excerpt: 'Implementing strict identity verification and least-privilege access without hindering developer productivity.',
     category: 'Security',
     author: {
-      name: 'Mohammed Khaja Moinuddin',
-      role: 'Founder & Principal Systems Architect',
+      name: 'Zynocs Security Research',
+      role: 'Infrastructure Security',
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200&h=200'
     },
     date: 'Sep 29, 2024',
@@ -187,8 +187,8 @@ pub async fn process_settlement(
     excerpt: 'Debunking the "native is faster" myth with benchmark data from our latest institutional trading mobile platform.',
     category: 'FinTech',
     author: {
-      name: 'Yousuf Mohammed Jaleel',
-      role: 'CEO & Head of Technology',
+      name: 'Zynocs Mobile Engineering',
+      role: 'High-Frequency Systems',
       avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=200&h=200'
     },
     date: 'Sep 15, 2024',
@@ -239,8 +239,8 @@ export function onWebSocketTick(payload: ArrayBuffer) {
     excerpt: 'Building custom domain routing, isolated schema databases, and sub-50ms TTFB across worldwide client instances.',
     category: 'Cloud Engineering',
     author: {
-      name: 'Mohammed Khaja Moinuddin',
-      role: 'Founder & Principal Systems Architect',
+      name: 'Zynocs Platform Team',
+      role: 'Distributed Edge Systems',
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200&h=200'
     },
     date: 'Aug 28, 2024',
@@ -280,8 +280,8 @@ export function onWebSocketTick(payload: ArrayBuffer) {
     excerpt: 'Ingesting 100,000 events per second and executing sub-second aggregate queries on billions of telemetry rows.',
     category: 'FinTech',
     author: {
-      name: 'Yousuf Mohammed Jaleel',
-      role: 'CEO & Head of Technology',
+      name: 'Zynocs Data Engineering',
+      role: 'Streaming & Analytics',
       avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=200&h=200'
     },
     date: 'Aug 14, 2024',
