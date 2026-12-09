@@ -38,10 +38,10 @@ export const Careers: React.FC = () => {
             <span className="flex h-2 w-2 rounded-full bg-green-500 mr-2 animate-pulse"></span>
             <span className="text-brand-300 text-sm font-medium tracking-wide uppercase">We are hiring</span>
           </div>
-          <h1 className="text-5xl md:text-7xl font-extrabold text-white mb-8 tracking-tight">
+          <h1 className="text-4xl sm:text-5xl md:text-7xl font-extrabold text-white mb-6 sm:mb-8 tracking-tight">
             Build the <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-400 to-accent-500">Impossible</span>
           </h1>
-          <p className="text-xl text-slate-400 max-w-2xl mx-auto leading-relaxed">
+          <p className="text-base sm:text-xl text-slate-400 max-w-2xl mx-auto leading-relaxed">
             Join a team of visionaries, hackers, and creators. At Zynocs, we don't just follow trends—we write the code that defines them.
           </p>
         </div>
@@ -85,17 +85,17 @@ export const Careers: React.FC = () => {
 
             {/* Email Dispatch Card */}
             <div className="max-w-xl mx-auto p-4 sm:p-5 rounded-2xl bg-slate-950/70 border border-slate-800/80 hover:border-brand-500/40 transition-all flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
-              <div className="flex items-center gap-3.5 text-left w-full sm:w-auto">
+              <div className="flex items-center gap-3.5 text-left w-full sm:w-auto min-w-0">
                 <div className="p-3 rounded-xl bg-brand-500/10 text-brand-400 border border-brand-500/20 shrink-0">
                   <Mail className="w-5 h-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
                     Direct Talent Inbox
                   </span>
                   <a 
                     href="mailto:hr.zynocs@gmail.com?subject=Talent%20Application%20-%20Engineering%20at%20Zynocs" 
-                    className="text-base sm:text-lg font-bold text-white hover:text-brand-300 transition-colors font-mono"
+                    className="text-base sm:text-lg font-bold text-white hover:text-brand-300 transition-colors font-mono break-all sm:break-normal"
                   >
                     hr.zynocs@gmail.com
                   </a>

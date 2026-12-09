@@ -231,18 +231,18 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
 
               {/* Email */}
               <div className="group p-4 rounded-2xl bg-slate-950/60 border border-slate-800/60 hover:border-brand-500/40 transition-all">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-3.5">
-                    <div className="p-2.5 rounded-xl bg-brand-500/10 text-brand-400 border border-brand-500/20 group-hover:scale-110 transition-transform">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <div className="p-2.5 rounded-xl bg-brand-500/10 text-brand-400 border border-brand-500/20 group-hover:scale-110 transition-transform shrink-0">
                       <Mail className="w-5 h-5" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Executive Enquiries</span>
                       <div className="flex flex-col gap-0.5">
-                        <a href="mailto:Contact@zynocs.com" className="text-sm sm:text-base font-bold text-white hover:text-brand-300 transition-colors font-mono">
+                        <a href="mailto:Contact@zynocs.com" className="text-sm sm:text-base font-bold text-white hover:text-brand-300 transition-colors font-mono break-all sm:break-normal">
                           Contact@zynocs.com
                         </a>
-                        <a href="mailto:Sales@zynocs.com" className="text-sm sm:text-base font-bold text-white hover:text-brand-300 transition-colors font-mono">
+                        <a href="mailto:Sales@zynocs.com" className="text-sm sm:text-base font-bold text-white hover:text-brand-300 transition-colors font-mono break-all sm:break-normal">
                           Sales@zynocs.com
                         </a>
                       </div>
@@ -260,12 +260,12 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
 
               {/* Phone */}
               <div className="group p-4 rounded-2xl bg-slate-950/60 border border-slate-800/60 hover:border-accent-500/40 transition-all">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-3.5">
-                    <div className="p-2.5 rounded-xl bg-accent-500/10 text-accent-400 border border-accent-500/20 group-hover:scale-110 transition-transform">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <div className="p-2.5 rounded-xl bg-accent-500/10 text-accent-400 border border-accent-500/20 group-hover:scale-110 transition-transform shrink-0">
                       <Phone className="w-5 h-5" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Global Hotline</span>
                       <div className="flex flex-col gap-0.5">
                         <a href="tel:+916300438109" className="text-sm sm:text-base font-bold text-white hover:text-accent-300 transition-colors font-mono">
@@ -329,7 +329,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
               </div>
 
               {/* Response SLA Guarantees */}
-              <div className="pt-2 border-t border-slate-800/80 grid grid-cols-2 gap-3 text-xs text-slate-400">
+              <div className="pt-2 border-t border-slate-800/80 grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 text-xs text-slate-400">
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-brand-400 shrink-0" />
                   <span>&lt; 12hr Response SLA</span>
@@ -350,7 +350,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
                 Looking for specific departments? Access our dedicated infrastructure hubs:
               </p>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => onNavigate ? onNavigate(Section.Auth, 'client') : window.open('https://client.zynocs.com', '_blank')}
@@ -481,7 +481,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
                     <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2.5">
                       1. Select Core Engineering Domain
                     </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 gap-2">
                       {services.map((srv) => {
                         const Icon = srv.icon;
                         const isSelected = selectedService === srv.label;
@@ -676,7 +676,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
                 >
                   <button
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="w-full p-5 text-left flex items-center justify-between text-sm sm:text-base font-bold text-white hover:text-brand-300 transition-colors"
+                    className="w-full p-5 text-left flex items-center justify-between gap-3 text-sm sm:text-base font-bold text-white hover:text-brand-300 transition-colors"
                   >
                     <span>{faq.q}</span>
                     <ChevronDown className={`w-4 h-4 shrink-0 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180 text-brand-400' : ''}`} />

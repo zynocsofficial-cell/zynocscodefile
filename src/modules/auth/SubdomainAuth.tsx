@@ -350,7 +350,7 @@ export const SubdomainAuth: React.FC<SubdomainAuthProps> = ({
 
         {/* Top Bar: Return Link + Subdomain URL Bar */}
         <div className="mb-5 space-y-2.5">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <button
               onClick={handleReturnHome}
               className="inline-flex items-center text-xs font-semibold text-slate-400 hover:text-white transition-colors gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/60 border border-slate-800"
@@ -389,8 +389,8 @@ export const SubdomainAuth: React.FC<SubdomainAuthProps> = ({
                 </button>
               </div>
 
-              {/* 6 Subdomain Pills: Equal width grid, zero scrollbar, all visible simultaneously */}
-              <div className="grid grid-cols-6 gap-1.5 w-full">
+              {/* 6 Subdomain Pills: 3x2 on mobile for full readability, 6x1 on tablet/desktop */}
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 w-full">
                 {(['client', 'work', 'directors', 'sponsors', 'ads', 'main'] as SubdomainId[]).map((subId) => {
                   const isActive = activeSubdomain === subId;
                   return (
@@ -814,7 +814,7 @@ export const SubdomainAuth: React.FC<SubdomainAuthProps> = ({
                     {/* Sponsors Public Self-Serve Advertiser Registration */}
                     {activeSubdomain === 'sponsors' && (
                       <>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-2">
                           <div>
                             <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1">
                               Brand Name *

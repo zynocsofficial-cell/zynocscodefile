@@ -45,7 +45,7 @@ export const Portfolio: React.FC<PortfolioProps> = ({ onSelectProject }) => {
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent"></div>
 
                 {/* Floating Badges over Image */}
-                <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+                <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
                   <span className="px-3 py-1 rounded-full bg-slate-950/80 backdrop-blur-md text-xs font-semibold text-brand-300 border border-slate-700/60">
                     {project.category}
                   </span>
@@ -70,11 +70,11 @@ export const Portfolio: React.FC<PortfolioProps> = ({ onSelectProject }) => {
               {/* Card Body */}
               <div className="flex-1 flex flex-col justify-between">
                 <div>
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center justify-between gap-3 mb-2">
                     <h4 className="text-2xl sm:text-3xl font-bold text-white group-hover:text-brand-300 transition-colors">
                       {project.title}
                     </h4>
-                    <div className="h-9 w-9 rounded-full bg-slate-800 text-slate-300 group-hover:bg-brand-500 group-hover:text-white flex items-center justify-center transition-all duration-300 shadow">
+                    <div className="h-9 w-9 shrink-0 rounded-full bg-slate-800 text-slate-300 group-hover:bg-brand-500 group-hover:text-white flex items-center justify-center transition-all duration-300 shadow">
                       <ArrowUpRight className="h-4 w-4" />
                     </div>
                   </div>
@@ -98,7 +98,7 @@ export const Portfolio: React.FC<PortfolioProps> = ({ onSelectProject }) => {
                   </div>
 
                   {/* Actions Bar */}
-                  <div className="flex items-center justify-between pt-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                     <span className="text-xs font-semibold text-brand-400 group-hover:text-brand-300 flex items-center">
                       View Case Study <ArrowRight className="ml-1 h-3.5 w-3.5 group-hover:translate-x-1 transition-transform" />
                     </span>

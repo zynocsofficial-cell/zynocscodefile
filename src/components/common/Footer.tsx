@@ -20,14 +20,14 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
   return (
-    <footer className="bg-[#01040f] border-t border-slate-900 pt-16 pb-12 mt-auto relative z-10">
+    <footer className="bg-[#01040f] border-t border-slate-900 pt-14 sm:pt-16 pb-24 sm:pb-12 mt-auto relative z-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Main Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 sm:gap-12 mb-16">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-10 sm:gap-12 mb-14 sm:mb-16">
           
           {/* Brand & Mission Column */}
-          <div className="lg:col-span-2 space-y-5">
+          <div className="sm:col-span-2 space-y-5">
             <div className="cursor-pointer inline-block" onClick={() => onNavigate(Section.Home)}>
               <Logo className="h-9 w-9" withText={true} />
             </div>
@@ -220,19 +220,19 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
         </div>
 
         {/* Bottom Legal & Copyright Bar */}
-        <div className="border-t border-slate-900/90 pt-8 flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-slate-500">
+        <div className="border-t border-slate-900/90 pt-8 flex flex-col lg:flex-row justify-between items-center gap-4 text-xs text-slate-500 text-center lg:text-left">
           <div>
             © {new Date().getFullYear()} Zynocs Technologies Inc. All rights reserved.
           </div>
 
-          <div className="flex items-center space-x-6 text-slate-500">
-            <span className="hover:text-slate-300 transition-colors cursor-pointer" onClick={() => onNavigate(Section.About)}>
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-slate-500">
+            <span className="hover:text-slate-300 transition-colors cursor-pointer py-1" onClick={() => onNavigate(Section.About)}>
               Privacy Policy
             </span>
-            <span className="hover:text-slate-300 transition-colors cursor-pointer" onClick={() => onNavigate(Section.About)}>
+            <span className="hover:text-slate-300 transition-colors cursor-pointer py-1" onClick={() => onNavigate(Section.About)}>
               Terms of Service
             </span>
-            <span className="hover:text-slate-300 transition-colors cursor-pointer" onClick={() => onNavigate(Section.About)}>
+            <span className="hover:text-slate-300 transition-colors cursor-pointer py-1" onClick={() => onNavigate(Section.About)}>
               Security Disclosures
             </span>
           </div>

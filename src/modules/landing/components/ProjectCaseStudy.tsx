@@ -18,7 +18,7 @@ export const ProjectCaseStudy: React.FC<ProjectCaseStudyProps> = ({ project, onB
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Navigation Bar / Back Button */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
           <button
             onClick={onBack}
             className="inline-flex items-center text-slate-400 hover:text-white transition-colors group px-4 py-2 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-slate-700 backdrop-blur-md"
@@ -42,19 +42,17 @@ export const ProjectCaseStudy: React.FC<ProjectCaseStudyProps> = ({ project, onB
         </div>
 
         {/* Hero Banner with Featured Image */}
-        <div className="relative rounded-3xl overflow-hidden border border-slate-800 shadow-2xl mb-12 group">
+        <div className="relative rounded-3xl overflow-hidden border border-slate-800 shadow-2xl mb-12 group min-h-[320px] sm:min-h-[380px] md:min-h-[450px] flex flex-col justify-end bg-slate-950">
           {/* Background Image */}
-          <div className="relative h-72 sm:h-96 md:h-[450px] w-full overflow-hidden bg-slate-950">
-            <img
-              src={project.image}
-              alt={project.title}
-              className="w-full h-full object-cover object-center transform group-hover:scale-105 transition-transform duration-700 ease-out"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-slate-950/20"></div>
-          </div>
+          <img
+            src={project.image}
+            alt={project.title}
+            className="absolute inset-0 w-full h-full object-cover object-center transform group-hover:scale-105 transition-transform duration-700 ease-out"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/75 to-slate-950/25"></div>
 
           {/* Hero Content Overlay */}
-          <div className="absolute bottom-0 inset-x-0 p-6 sm:p-10 md:p-12">
+          <div className="relative z-10 p-6 sm:p-10 md:p-12">
             <div className="flex flex-wrap items-center gap-3 mb-4">
               <span className="px-3 py-1 rounded-full bg-slate-900/80 backdrop-blur-md text-xs font-semibold text-brand-300 border border-slate-700/60">
                 {project.category}
@@ -204,7 +202,7 @@ export const ProjectCaseStudy: React.FC<ProjectCaseStudyProps> = ({ project, onB
                   <CheckCircle2 className="h-5 w-5 text-brand-400 shrink-0 mt-0.5" />
                   <h4 className="text-lg font-bold text-white">{feat.title}</h4>
                 </div>
-                <p className="text-slate-400 text-sm leading-relaxed pl-8">
+                <p className="text-slate-400 text-sm leading-relaxed sm:pl-8">
                   {feat.desc}
                 </p>
               </div>

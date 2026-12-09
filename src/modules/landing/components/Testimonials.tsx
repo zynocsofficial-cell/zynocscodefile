@@ -53,7 +53,7 @@ export const Testimonials: React.FC = () => {
   };
 
   const ReviewCard = ({ review }: { review: typeof testimonials[0] }) => (
-    <div className="w-80 flex-shrink-0 bg-slate-900/80 border border-slate-800 p-6 sm:p-7 rounded-2xl relative mr-6 hover:border-brand-500/50 transition-all duration-300 group flex flex-col justify-between shadow-xl">
+    <div className="w-[260px] sm:w-80 flex-shrink-0 bg-slate-900/80 border border-slate-800 p-5 sm:p-7 rounded-2xl relative mr-4 sm:mr-6 hover:border-brand-500/50 transition-all duration-300 group flex flex-col justify-between shadow-xl">
       <div>
         <Quote className="absolute top-5 right-5 h-8 w-8 text-slate-800 group-hover:text-brand-500/20 transition-colors" />
         <div className="mb-4">
@@ -94,8 +94,8 @@ export const Testimonials: React.FC = () => {
 
       <div className="relative flex overflow-x-hidden">
         {/* Gradient Masks */}
-        <div className="absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-slate-950 to-transparent z-10 pointer-events-none"></div>
-        <div className="absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-slate-950 to-transparent z-10 pointer-events-none"></div>
+        <div className="absolute inset-y-0 left-0 w-10 sm:w-24 bg-gradient-to-r from-slate-950 to-transparent z-10 pointer-events-none"></div>
+        <div className="absolute inset-y-0 right-0 w-10 sm:w-24 bg-gradient-to-l from-slate-950 to-transparent z-10 pointer-events-none"></div>
 
         <div className="flex animate-marquee hover:[animation-play-state:paused]">
           {[...testimonials, ...testimonials, ...testimonials].map((t, i) => (

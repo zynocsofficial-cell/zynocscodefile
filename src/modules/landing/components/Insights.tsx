@@ -133,7 +133,7 @@ export const Insights: React.FC<InsightsProps> = ({ onSelectBlog, isStandalonePa
             onClick={() => onSelectBlog && onSelectBlog(featuredPost)}
             className="mb-14 sm:mb-16 animate-fade-in-up cursor-pointer group"
           >
-            <div className="relative rounded-3xl overflow-hidden border border-slate-800 bg-slate-900/50 aspect-[16/9] sm:aspect-[21/9] md:aspect-[21/8] hover:border-slate-700 transition-all duration-500 shadow-2xl hover:shadow-brand-500/10">
+            <div className="relative rounded-3xl overflow-hidden border border-slate-800 bg-slate-900/50 min-h-[340px] sm:min-h-[380px] lg:min-h-[420px] flex flex-col justify-end hover:border-slate-700 transition-all duration-500 shadow-2xl hover:shadow-brand-500/10">
               <img 
                 src={featuredPost.image} 
                 alt={featuredPost.title}
@@ -142,9 +142,9 @@ export const Insights: React.FC<InsightsProps> = ({ onSelectBlog, isStandalonePa
                 }}
                 className="absolute inset-0 w-full h-full object-cover opacity-60 group-hover:opacity-50 transition-opacity duration-500 group-hover:scale-105 transform"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-transparent"></div>
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/75 to-slate-950/20"></div>
               
-              <div className="absolute bottom-0 left-0 p-6 sm:p-10 md:p-12 max-w-4xl">
+              <div className="relative z-10 p-6 sm:p-10 md:p-12 max-w-4xl">
                 <div className="flex flex-wrap items-center gap-3 mb-4 text-xs font-bold tracking-wider uppercase">
                   <span className="px-3 py-1 rounded-full bg-brand-500/20 text-brand-300 border border-brand-500/30 backdrop-blur-md">
                     Featured • {featuredPost.category}
@@ -279,7 +279,7 @@ export const Insights: React.FC<InsightsProps> = ({ onSelectBlog, isStandalonePa
         )}
 
         {/* Newsletter CTA */}
-        <div className="bg-gradient-to-r from-brand-900/30 via-slate-900 to-accent-900/30 rounded-3xl p-8 md:p-12 border border-slate-800 relative overflow-hidden shadow-2xl">
+        <div className="bg-gradient-to-r from-brand-900/30 via-slate-900 to-accent-900/30 rounded-3xl p-6 sm:p-8 md:p-12 border border-slate-800 relative overflow-hidden shadow-2xl">
           <div className="absolute top-0 right-0 -mr-20 -mt-20 w-80 h-80 bg-brand-500/10 rounded-full blur-3xl animate-pulse"></div>
           
           <div className="relative z-10 text-center max-w-2xl mx-auto">

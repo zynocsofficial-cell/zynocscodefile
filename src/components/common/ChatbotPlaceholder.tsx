@@ -167,10 +167,10 @@ export const ChatbotPlaceholder: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
+    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom,0px))] right-[max(1rem,env(safe-area-inset-right,0px))] sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
       {/* Live AI Chat Window */}
       {isOpen && (
-        <div className="mb-3 sm:mb-4 w-[calc(100vw-2rem)] sm:w-96 max-h-[78dvh] flex flex-col glass-card rounded-2xl overflow-hidden border border-slate-700/70 shadow-2xl bg-[#070d1b]/98 backdrop-blur-xl animate-fade-in-up">
+        <div className="mb-3 sm:mb-4 w-[calc(100vw-2rem)] sm:w-96 max-h-[min(80dvh,560px)] flex flex-col glass-card rounded-2xl overflow-hidden border border-slate-700/70 shadow-2xl bg-[#070d1b]/98 backdrop-blur-xl animate-fade-in-up">
           {/* Header */}
           <div className="bg-gradient-to-r from-brand-700 to-brand-600 px-4 py-3.5 flex justify-between items-center text-white shrink-0">
             <div className="flex items-center space-x-2.5 min-w-0">
@@ -221,7 +221,7 @@ export const ChatbotPlaceholder: React.FC = () => {
           )}
 
           {/* Conversation Messages */}
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-3 min-h-[260px] max-h-[380px] bg-slate-950/60">
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-3 min-h-[140px] max-h-[48dvh] bg-slate-950/60">
             {messages.map((msg) => (
               <div
                 key={msg.id}
@@ -292,7 +292,7 @@ export const ChatbotPlaceholder: React.FC = () => {
               </button>
             </form>
 
-            <div className="flex items-center justify-between text-[11px] pt-0.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-0.5">
               <span className="text-slate-500 font-mono">Or chat directly:</span>
               <a
                 href="https://wa.me/916300438109?text=Hello%20Zynocs%2C%20I%20would%20like%20to%20discuss%20a%20project."

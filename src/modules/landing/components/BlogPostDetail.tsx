@@ -58,7 +58,7 @@ export const BlogPostDetail: React.FC<BlogPostDetailProps> = ({
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Top Navigation Bar */}
-        <div className="flex items-center justify-between mb-8 sm:mb-10">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-8 sm:mb-10">
           <button
             onClick={onBack}
             className="inline-flex items-center text-sm font-semibold text-slate-400 hover:text-white transition-colors group px-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 backdrop-blur-md"
@@ -189,7 +189,7 @@ export const BlogPostDetail: React.FC<BlogPostDetailProps> = ({
                       )}
                     </button>
                   </div>
-                  <pre className="p-4 sm:p-6 overflow-x-auto text-xs sm:text-sm font-mono text-brand-300 leading-relaxed bg-[#020617]">
+                  <pre tabIndex={0} className="p-4 sm:p-6 overflow-x-auto text-xs sm:text-sm font-mono text-brand-300 leading-relaxed bg-[#020617]">
                     <code>{sec.codeSnippet.code}</code>
                   </pre>
                 </div>

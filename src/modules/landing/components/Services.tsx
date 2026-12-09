@@ -348,13 +348,13 @@ export const Services: React.FC<ServicesProps> = ({ onNavigate }) => {
             <h3 className="text-2xl sm:text-3xl font-bold text-white mb-2">How We Deliver</h3>
             <p className="text-slate-400 text-sm sm:text-base">A disciplined engineering process from inception to global deployment.</p>
           </div>
-          <div className="relative flex flex-col md:flex-row justify-between items-center gap-8 max-w-5xl mx-auto">
+          <div className="relative grid grid-cols-2 md:grid-cols-4 gap-6 sm:gap-8 max-w-5xl mx-auto">
             {processSteps.map((step, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={() => setSelectedProcessStep(step)}
-                className="flex flex-col items-center bg-transparent px-4 relative z-10 group w-full md:w-auto cursor-pointer focus:outline-none transition-transform hover:scale-105"
+                className="flex flex-col items-center text-center bg-transparent px-2 sm:px-4 relative z-10 group w-full cursor-pointer focus:outline-none transition-transform hover:scale-105"
               >
                 <div className="h-16 w-16 rounded-2xl bg-slate-900 border-2 border-slate-800 flex items-center justify-center mb-4 group-hover:border-brand-500 group-hover:bg-brand-500/10 transition-all duration-300 shadow-xl group-hover:shadow-[0_0_25px_rgba(56,189,248,0.25)]">
                   <step.icon className={`h-7 w-7 ${step.color} transition-transform group-hover:scale-110`} />
@@ -380,16 +380,16 @@ export const Services: React.FC<ServicesProps> = ({ onNavigate }) => {
           ></div>
 
           {/* Modal Card */}
-          <div className="relative w-full max-w-2xl rounded-2xl sm:rounded-3xl bg-slate-900 border border-slate-700/80 shadow-2xl p-5 sm:p-8 z-10 max-h-[85vh] sm:max-h-[88vh] overflow-y-auto animate-fade-in-up my-auto">
+          <div className="relative w-full max-w-2xl rounded-2xl sm:rounded-3xl bg-slate-900 border border-slate-700/80 shadow-2xl p-5 sm:p-8 z-10 max-h-[88dvh] overflow-y-auto animate-fade-in-up my-auto">
             
             {/* Header */}
             <div className="flex items-start justify-between mb-6 pb-6 border-b border-slate-800">
-              <div className="flex items-center space-x-4">
-                <div className={`p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700 ${selectedService.color} shadow-lg shrink-0`}>
-                  <selectedService.icon className="h-7 w-7" />
+              <div className="flex items-center space-x-3 sm:space-x-4 min-w-0">
+                <div className={`p-3 sm:p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700 ${selectedService.color} shadow-lg shrink-0`}>
+                  <selectedService.icon className="h-6 w-6 sm:h-7 sm:w-7" />
                 </div>
-                <div>
-                  <span className="text-xs uppercase tracking-wider text-brand-400 font-mono font-semibold">
+                <div className="min-w-0">
+                  <span className="text-xs uppercase tracking-wider text-brand-400 font-mono font-semibold block">
                     {selectedService.category}
                   </span>
                   <h3 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight mt-0.5">
@@ -399,7 +399,7 @@ export const Services: React.FC<ServicesProps> = ({ onNavigate }) => {
               </div>
               <button
                 onClick={() => setSelectedService(null)}
-                className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors shrink-0 ml-2"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors shrink-0 ml-2"
                 aria-label="Close details"
               >
                 <X className="h-5 w-5" />
@@ -488,16 +488,16 @@ export const Services: React.FC<ServicesProps> = ({ onNavigate }) => {
           ></div>
 
           {/* Modal Card */}
-          <div className="relative w-full max-w-2xl rounded-2xl sm:rounded-3xl bg-slate-900 border border-slate-700/80 shadow-2xl p-5 sm:p-8 z-10 max-h-[85vh] sm:max-h-[88vh] overflow-y-auto animate-fade-in-up my-auto">
+          <div className="relative w-full max-w-2xl rounded-2xl sm:rounded-3xl bg-slate-900 border border-slate-700/80 shadow-2xl p-5 sm:p-8 z-10 max-h-[88dvh] overflow-y-auto animate-fade-in-up my-auto">
             
             {/* Header */}
             <div className="flex items-start justify-between mb-6 pb-6 border-b border-slate-800">
-              <div className="flex items-center space-x-4">
-                <div className={`p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700 ${selectedProcessStep.color} shadow-lg shrink-0`}>
-                  <selectedProcessStep.icon className="h-7 w-7" />
+              <div className="flex items-center space-x-3 sm:space-x-4 min-w-0">
+                <div className={`p-3 sm:p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700 ${selectedProcessStep.color} shadow-lg shrink-0`}>
+                  <selectedProcessStep.icon className="h-6 w-6 sm:h-7 sm:w-7" />
                 </div>
-                <div>
-                  <span className="text-xs uppercase tracking-wider text-brand-400 font-mono font-semibold">
+                <div className="min-w-0">
+                  <span className="text-xs uppercase tracking-wider text-brand-400 font-mono font-semibold block">
                     Stage {selectedProcessStep.number} • Delivery Lifecycle
                   </span>
                   <h3 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight mt-0.5">
@@ -507,7 +507,7 @@ export const Services: React.FC<ServicesProps> = ({ onNavigate }) => {
               </div>
               <button
                 onClick={() => setSelectedProcessStep(null)}
-                className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors shrink-0 ml-2"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors shrink-0 ml-2"
                 aria-label="Close details"
               >
                 <X className="h-5 w-5" />

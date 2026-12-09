@@ -2,7 +2,7 @@
 <html lang="en" class="scroll-smooth">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" type="image/svg+xml" href="/images/logos/zynocs-logo.svg" />
     <title>Zynocs | Enterprise IT Solutions</title>
     <!-- Tailwind CSS CDN -->
@@ -76,10 +76,28 @@
       }
     </script>
     <style>
+      html {
+        scroll-padding-top: 5.5rem;
+        scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+      }
+
       body {
         background-color: #020617; /* Slate 950 */
         color: #f8fafc;
-        overflow-x: hidden;
+        overflow-x: clip;
+        overflow-wrap: break-word;
+      }
+
+      img, video {
+        max-inline-size: 100%;
+      }
+
+      @media (pointer: coarse) {
+        input:not([type="checkbox"], [type="radio"]),
+        textarea,
+        select {
+          font-size: max(16px, 1em);
+        }
       }
       
       /* Tech Grid Background */

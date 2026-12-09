@@ -131,8 +131,8 @@ const InteractiveMarquee = ({
       <div className={`absolute inset-y-0 right-0 w-32 bg-gradient-to-l from-accent-600/20 to-transparent z-10 transition-opacity duration-500 pointer-events-none ${glowSide === 'right' ? 'opacity-100' : 'opacity-0'}`}></div>
 
       {/* Standard Fade Masks */}
-      <div className="absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-[#020617] to-transparent z-20 pointer-events-none"></div>
-      <div className="absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-[#020617] to-transparent z-20 pointer-events-none"></div>
+      <div className="absolute inset-y-0 left-0 w-10 sm:w-24 bg-gradient-to-r from-[#020617] to-transparent z-20 pointer-events-none"></div>
+      <div className="absolute inset-y-0 right-0 w-10 sm:w-24 bg-gradient-to-l from-[#020617] to-transparent z-20 pointer-events-none"></div>
 
       <div ref={scrollerRef} className="flex w-max space-x-4 px-2">
         {/* Render 4 copies for smooth infinite scroll */}
@@ -190,18 +190,18 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
 
       <div className="relative z-10 py-6 sm:py-10 lg:py-14">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-14 items-center">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-14 items-center">
 
             {/* Left Content */}
-            <div className="text-left animate-fade-in-up">
-              <div className="inline-flex items-center px-4 py-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 backdrop-blur-sm mb-5 sm:mb-6">
-                <span className="flex h-2 w-2 rounded-full bg-brand-400 mr-2 animate-pulse"></span>
+            <div className="text-left animate-fade-in-up min-w-0">
+              <div className="inline-flex items-center px-3.5 sm:px-4 py-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 backdrop-blur-sm mb-5 sm:mb-6">
+                <span className="flex h-2 w-2 rounded-full bg-brand-400 mr-2 animate-pulse shrink-0"></span>
                 <span className="text-brand-300 text-xs sm:text-sm font-medium tracking-wide">FUTURE TECH SOLUTIONS</span>
               </div>
 
-              <h1 className="text-4xl sm:text-5xl md:text-5xl lg:text-6xl xl:text-7xl font-extrabold tracking-tight text-white mb-5 sm:mb-6 leading-[1.15]">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-extrabold tracking-tight text-white mb-5 sm:mb-6 leading-[1.15]">
                 Innovate with <br />
-                <span key={textIndex} className="gradient-text animate-fade-in-up inline-block min-w-[240px] sm:min-w-[300px]">
+                <span key={textIndex} className="gradient-text animate-fade-in-up inline-block min-w-[200px] sm:min-w-[260px]">
                   {rotatingTexts[textIndex]}
                 </span>
               </h1>
@@ -228,8 +228,8 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
             </div>
 
             {/* Right Visual - Floating Code Card */}
-            <div className="hidden md:block relative animate-float">
-              <div className="relative z-10 glass-card p-5 sm:p-6 lg:p-7 rounded-2xl border-slate-700/50 transform md:rotate-1 lg:rotate-2 hover:rotate-0 transition-all duration-500 group shadow-2xl">
+            <div className="hidden md:block relative animate-float min-w-0">
+              <div className="relative z-10 glass-card p-5 lg:p-7 rounded-2xl border-slate-700/50 transform md:rotate-1 lg:rotate-2 hover:rotate-0 transition-all duration-500 group shadow-2xl">
                 <div className="flex items-center justify-between mb-4 border-b border-slate-700/80 pb-3">
                   <div className="flex space-x-2">
                     <div className="w-3 h-3 rounded-full bg-red-500/90"></div>
@@ -238,7 +238,7 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                   </div>
                   <span className="text-xs text-slate-500 font-mono">zynocs_core.ts</span>
                 </div>
-                <div className="space-y-3 font-mono text-xs sm:text-sm">
+                <div className="space-y-3 font-mono text-[11px] lg:text-sm overflow-x-auto">
                   <div className="text-pink-400">import <span className="text-white">{'{ AI, Cloud }'}</span> from <span className="text-green-400">'@zynocs/core'</span>;</div>
                   <div className="text-slate-400">// Initializing Enterprise Module</div>
                   <div className="pl-4 border-l-2 border-slate-700 group-hover:border-brand-500 transition-colors">

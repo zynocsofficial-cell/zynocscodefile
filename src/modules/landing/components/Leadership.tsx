@@ -76,14 +76,14 @@ export const Leadership: React.FC = () => {
                 <p className="text-slate-400 text-sm leading-relaxed mb-6">
                   {leader.bio}
                 </p>
-                <div className="flex items-center justify-center sm:justify-start gap-4">
-                  <a href="#" className="text-slate-500 hover:text-white transition-colors bg-slate-800/50 p-2 rounded-lg hover:bg-slate-800">
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 sm:gap-4">
+                  <a href="#" aria-label={`${leader.name} LinkedIn`} className="text-slate-500 hover:text-white transition-colors bg-slate-800/50 p-2 rounded-lg hover:bg-slate-800">
                     <Linkedin className="w-4 h-4" />
                   </a>
-                  <a href="#" className="text-slate-500 hover:text-white transition-colors bg-slate-800/50 p-2 rounded-lg hover:bg-slate-800">
+                  <a href="#" aria-label={`${leader.name} Twitter`} className="text-slate-500 hover:text-white transition-colors bg-slate-800/50 p-2 rounded-lg hover:bg-slate-800">
                     <Twitter className="w-4 h-4" />
                   </a>
-                  <button className="text-xs text-brand-400 hover:text-brand-300 font-medium ml-auto flex items-center group/btn">
+                  <button className="text-xs text-brand-400 hover:text-brand-300 font-medium sm:ml-auto flex items-center group/btn">
                     View Profile <ArrowUpRight className="ml-1 w-3 h-3 group-hover/btn:translate-x-0.5 group-hover/btn:-translate-y-0.5 transition-transform" />
                   </button>
                 </div>

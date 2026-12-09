@@ -231,19 +231,19 @@ export const AdPlacements: React.FC<AdPlacementsProps> = ({ onNavigate }) => {
 
         {/* Guaranteed Volume Package Indicator */}
         <div className="flex flex-col items-center justify-center mb-8">
-          <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-slate-900/90 border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium shadow-sm backdrop-blur-md mb-4">
-            <span className="w-2 h-2 rounded-full bg-emerald-400" />
+          <div className="inline-flex flex-wrap items-center justify-center text-center gap-x-2.5 gap-y-1 px-4 py-2 rounded-2xl sm:rounded-full bg-slate-900/90 border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium shadow-sm backdrop-blur-md mb-4 max-w-full">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
             <span className="font-semibold text-white">Package: {getVolumeLabel()}</span>
             <span className="text-slate-400">• Auto-pauses immediately on delivery</span>
           </div>
 
           {/* Volume Multiplier Pills */}
-          <div className="inline-flex p-1 rounded-xl bg-slate-900 border border-slate-800 shadow-md gap-1">
+          <div className="grid grid-cols-2 sm:inline-flex p-1 rounded-xl bg-slate-900 border border-slate-800 shadow-md gap-1 w-full max-w-xs sm:w-auto sm:max-w-none">
             {([1, 2.5, 5, 10] as VolumeMultiplier[]).map((v) => (
               <button
                 key={v}
                 onClick={() => setVolume(v)}
-                className={`px-3.5 sm:px-4 py-1.5 rounded-lg text-xs font-mono font-semibold transition-all ${
+                className={`px-3 sm:px-4 py-2 sm:py-1.5 rounded-lg text-xs font-mono font-semibold transition-all whitespace-nowrap ${
                   volume === v
                     ? 'bg-white text-slate-950 font-bold shadow-sm'
                     : 'text-slate-400 hover:text-white hover:bg-slate-800'
@@ -285,7 +285,7 @@ export const AdPlacements: React.FC<AdPlacementsProps> = ({ onNavigate }) => {
         </div>
 
         {/* 3 Core Placement Cards */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-stretch mb-16">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-10 lg:gap-8 items-stretch max-w-2xl mx-auto lg:max-w-none mb-16 pt-3">
           {placements.map((card) => {
             const currentSize = cardSizes[card.id] || 'medium';
             const basePrice = card.prices[currentSize];
@@ -372,17 +372,17 @@ export const AdPlacements: React.FC<AdPlacementsProps> = ({ onNavigate }) => {
 
                   {/* Placement Specs Grid */}
                   <div className="space-y-2 py-3 border-t border-b border-slate-800/80 mb-5 text-xs font-mono">
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <span className="text-slate-400">Guaranteed Volume:</span>
-                      <span className="text-white font-semibold">{getVolumeLabel()}</span>
+                      <span className="text-white font-semibold text-right">{getVolumeLabel()}</span>
                     </div>
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <span className="text-slate-400">Typical CTR:</span>
-                      <span className="text-slate-200 font-semibold">{card.typicalCtr}</span>
+                      <span className="text-slate-200 font-semibold text-right">{card.typicalCtr}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Placement:</span>
-                      <span className="text-slate-300 truncate max-w-[170px]" title={card.placementLocation}>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-400 shrink-0">Placement:</span>
+                      <span className="text-slate-300 truncate max-w-[170px] text-right" title={card.placementLocation}>
                         {card.placementLocation}
                       </span>
                     </div>
@@ -443,7 +443,7 @@ export const AdPlacements: React.FC<AdPlacementsProps> = ({ onNavigate }) => {
         </div>
 
         {/* Self-Serve Dashboard Link Banner */}
-        <div className="flex flex-col sm:flex-row items-center justify-between p-6 rounded-xl bg-slate-900/80 border border-slate-800 gap-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-5 sm:p-6 rounded-xl bg-slate-900/80 border border-slate-800 gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 shrink-0">
               <BarChart3 className="w-5 h-5" />
@@ -456,10 +456,10 @@ export const AdPlacements: React.FC<AdPlacementsProps> = ({ onNavigate }) => {
 
           <button
             onClick={() => onNavigate?.(Section.Auth, 'sponsors')}
-            className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs flex items-center gap-2 border border-slate-700 transition-all shrink-0"
+            className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs flex items-center gap-2 border border-slate-700 transition-all shrink-0"
           >
             <span>Open Sponsor Portal (sponsors.zynocs.com)</span>
-            <ExternalLink className="w-3.5 h-3.5" />
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
           </button>
         </div>
 
@@ -467,11 +467,12 @@ export const AdPlacements: React.FC<AdPlacementsProps> = ({ onNavigate }) => {
 
       {/* Booking Drawer / Modal */}
       {bookingModalOpen && selectedPlacementForBooking && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in">
-          <div className="p-6 sm:p-8 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl max-w-lg w-full relative">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in">
+          <div className="p-5 sm:p-8 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto my-auto relative">
             <button
               onClick={() => setBookingModalOpen(false)}
-              className="absolute top-5 right-5 text-slate-500 hover:text-white p-1"
+              aria-label="Close booking dialog"
+              className="absolute top-4 right-4 min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 hover:text-white p-1"
             >
               <X className="w-5 h-5" />
             </button>
