@@ -239,18 +239,15 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
                     <div className="min-w-0">
                       <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Executive Enquiries</span>
                       <div className="flex flex-col gap-0.5">
-                        <a href="mailto:Contact@zynocs.com" className="text-sm sm:text-base font-bold text-white hover:text-brand-300 transition-colors font-mono break-all sm:break-normal">
-                          Contact@zynocs.com
-                        </a>
-                        <a href="mailto:Sales@zynocs.com" className="text-sm sm:text-base font-bold text-white hover:text-brand-300 transition-colors font-mono break-all sm:break-normal">
-                          Sales@zynocs.com
+                        <a href="mailto:zynocsofficial@gmail.com" className="text-sm sm:text-base font-bold text-white hover:text-brand-300 transition-colors font-mono break-all sm:break-normal">
+                          zynocsofficial@gmail.com
                         </a>
                       </div>
                     </div>
                   </div>
                   <button
-                    onClick={() => handleCopy('Contact@zynocs.com, Sales@zynocs.com', 'email')}
-                    title="Copy Emails"
+                    onClick={() => handleCopy('zynocsofficial@gmail.com', 'email')}
+                    title="Copy Email"
                     className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
                   >
                     {copiedEmail ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
