@@ -246,9 +246,9 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                 <span className="text-brand-300 text-xs sm:text-sm font-medium tracking-wide">FUTURE TECH SOLUTIONS</span>
               </div>
 
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-extrabold tracking-tight text-white mb-5 sm:mb-6 leading-[1.15]">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-extrabold tracking-tight text-white mb-5 sm:mb-6 leading-[1.2]">
                 Innovate with <br />
-                <span key={textIndex} className="gradient-text animate-fade-in-up inline-block min-w-[200px] sm:min-w-[260px]">
+                <span key={textIndex} className="gradient-text animate-fade-in-up inline-block min-w-[200px] sm:min-w-[260px] leading-[1.2] pb-[0.14em] -mb-[0.14em]">
                   {rotatingTexts[textIndex]}
                 </span>
               </h1>

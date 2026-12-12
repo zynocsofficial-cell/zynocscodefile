@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Bot,
-  MessageSquare,
   X,
   Send,
   Loader2,
@@ -9,7 +8,9 @@ import {
   RotateCcw,
   ExternalLink
 } from 'lucide-react';
+import { WhatsAppIcon } from './WhatsAppIcon';
 import { readLocalDeals, writeLocalDeals } from '@/services/crmSyncService';
+import { runGuidedAssistant, type ExtractedLeadData } from '../../../api/bot/guidedEngine';
 
 interface ChatMessage {
   id: string;
@@ -20,6 +21,7 @@ interface ChatMessage {
 
 const SESSION_ID_KEY = 'zynocs_web_bot_sid_v1';
 const MESSAGES_KEY = 'zynocs_web_bot_msgs_v1';
+const LEAD_DATA_KEY = 'zynocs_web_bot_lead_v1';
 
 const WELCOME_MSG: ChatMessage = {
   id: 'welcome-1',
@@ -34,6 +36,15 @@ export const ChatbotPlaceholder: React.FC = () => {
   const [sending, setSending] = useState(false);
   const [leadCaptured, setLeadCaptured] = useState(false);
   const [activeProvider, setActiveProvider] = useState<string | null>(null);
+  const [localLeadData, setLocalLeadData] = useState<ExtractedLeadData>(() => {
+    try {
+      const saved = sessionStorage.getItem(LEAD_DATA_KEY);
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // Ignore
+    }
+    return {};
+  });
 
   const [sessionId, setSessionId] = useState<string>(() => {
     try {
@@ -79,12 +90,61 @@ export const ChatbotPlaceholder: React.FC = () => {
     setMessages([WELCOME_MSG]);
     setLeadCaptured(false);
     setActiveProvider(null);
+    setLocalLeadData({});
     try {
       sessionStorage.setItem(SESSION_ID_KEY, nextSid);
       sessionStorage.setItem(MESSAGES_KEY, JSON.stringify([WELCOME_MSG]));
+      sessionStorage.removeItem(LEAD_DATA_KEY);
     } catch {
       // Ignore
     }
+  };
+
+  const applyOfflineGuidedReply = (trimmed: string) => {
+    const guided = runGuidedAssistant(trimmed, localLeadData, 'web_chat');
+    setLocalLeadData(guided.extractedLead);
+    try {
+      sessionStorage.setItem(LEAD_DATA_KEY, JSON.stringify(guided.extractedLead));
+    } catch {
+      // Ignore
+    }
+    setActiveProvider('guided');
+
+    if (guided.extractedLead.readyToForward && !leadCaptured && guided.extractedLead.problem) {
+      setLeadCaptured(true);
+      const companyName =
+        guided.extractedLead.company ||
+        guided.extractedLead.name ||
+        guided.extractedLead.contact ||
+        'Inbound Web Bot Lead';
+      const createdDeal = {
+        id: `bot-${Date.now()}`,
+        company: companyName,
+        title: `[Web Bot] ${guided.extractedLead.service || 'Enterprise Scoping'}: ${guided.extractedLead.problem.slice(0, 70)}`,
+        amount: 25.0,
+        stage: 'lead' as const,
+        probability: 10,
+        date: 'Today',
+        assignee: 'MK',
+        avatarColor: 'bg-[#155e75] text-[#cffafe]',
+        assigneeColor: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30',
+        isHot: true
+      };
+      const existing = readLocalDeals();
+      if (!existing.some((d) => d.id === createdDeal.id)) {
+        writeLocalDeals([createdDeal, ...existing], true);
+      }
+    }
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        content: guided.reply,
+        provider: 'guided'
+      }
+    ]);
   };
 
   const sendMessageText = async (textToSend: string) => {
@@ -117,6 +177,14 @@ export const ChatbotPlaceholder: React.FC = () => {
         if (data.providerUsed) {
           setActiveProvider(data.providerUsed);
         }
+        if (data.leadData) {
+          setLocalLeadData(data.leadData);
+          try {
+            sessionStorage.setItem(LEAD_DATA_KEY, JSON.stringify(data.leadData));
+          } catch {
+            // Ignore
+          }
+        }
         if (data.leadForwarded) {
           setLeadCaptured(true);
           if (data.createdDeal) {
@@ -136,26 +204,10 @@ export const ChatbotPlaceholder: React.FC = () => {
           }
         ]);
       } else {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `err-${Date.now()}`,
-            role: 'assistant',
-            content:
-              'I am momentarily offline. You can submit your project on our Contact form or chat directly with us on WhatsApp (+91-6300438109).'
-          }
-        ]);
+        applyOfflineGuidedReply(trimmed);
       }
     } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          role: 'assistant',
-          content:
-            'Network interruption. Feel free to use our Contact intake form or message us directly on WhatsApp (+91-6300438109).'
-        }
-      ]);
+      applyOfflineGuidedReply(trimmed);
     } finally {
       setSending(false);
     }
@@ -186,7 +238,7 @@ export const ChatbotPlaceholder: React.FC = () => {
                       ? 'Powered by Gemini AI'
                       : activeProvider === 'openai'
                       ? 'Powered by OpenAI'
-                      : 'Architecture Intake Ready'}
+                      : 'Smart Guided Assistant'}
                   </span>
                 </p>
               </div>
@@ -253,8 +305,9 @@ export const ChatbotPlaceholder: React.FC = () => {
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {[
                   'Build a Web SaaS Platform',
-                  'AI Chatbot & Automation',
-                  'Cloud / Security Architecture'
+                  'What services do you offer?',
+                  'Pricing & Mutual NDA',
+                  'AI Chatbot & Cloud Setup'
                 ].map((prompt) => (
                   <button
                     key={prompt}
@@ -300,7 +353,7 @@ export const ChatbotPlaceholder: React.FC = () => {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-emerald-400 hover:text-emerald-300 font-semibold"
               >
-                <MessageSquare className="w-3.5 h-3.5" />
+                <WhatsAppIcon className="w-3.5 h-3.5" />
                 <span>WhatsApp Business</span>
                 <ExternalLink className="w-3 h-3" />
               </a>

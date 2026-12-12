@@ -16,7 +16,6 @@ import {
   Globe,
   Building2,
   Lock,
-  MessageSquare,
   ChevronDown,
   ExternalLink,
   Code2,
@@ -27,6 +26,7 @@ import {
   Database
 } from 'lucide-react';
 import { SpotlightCard } from '@/components/ui/SpotlightCard';
+import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
 import { Section, SubdomainId } from '@/types';
 import { auditLogService } from '@/services/auditLogService';
 import { readLocalDeals, upsertDealToBackend, writeLocalDeals } from '@/services/crmSyncService';
@@ -291,7 +291,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 group-hover:scale-110 transition-transform shrink-0">
-                      <MessageSquare className="w-5 h-5" />
+                      <WhatsAppIcon className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">

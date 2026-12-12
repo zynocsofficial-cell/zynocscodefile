@@ -74,8 +74,8 @@ export const Insights: React.FC<InsightsProps> = ({ onSelectBlog, isStandalonePa
             <BookOpen className="w-3.5 h-3.5" />
             <span>Engineering Dispatches & Articles</span>
           </div>
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold text-white mb-5 tracking-tight">
-            Zynocs <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-400 via-accent-400 to-indigo-400">Blogs & Insights</span>
+          <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold text-white mb-5 tracking-tight leading-[1.15]">
+            Zynocs <span className="inline-block pb-[0.12em] -mb-[0.12em] text-transparent bg-clip-text bg-gradient-to-r from-brand-400 via-accent-400 to-indigo-400">Blogs & Insights</span>
           </h1>
           <p className="text-base sm:text-lg text-slate-400 max-w-2xl mx-auto leading-relaxed">
             Deep dives into enterprise architecture, cloud scale, AI systems, and security engineering. Written by the builders at Zynocs.

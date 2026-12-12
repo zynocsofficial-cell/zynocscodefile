@@ -1,19 +1,12 @@
 import fs from 'fs';
 import path from 'path';
+import {
+  BotMessage,
+  ExtractedLeadData,
+  runGuidedAssistant
+} from './guidedEngine.js';
 
-export interface BotMessage {
-  role: 'user' | 'assistant';
-  content: string;
-}
-
-export interface ExtractedLeadData {
-  name?: string;
-  company?: string;
-  contact?: string;
-  service?: string;
-  problem?: string;
-  readyToForward?: boolean;
-}
+export type { BotMessage, ExtractedLeadData };
 
 export interface BotSessionRecord {
   sessionId: string;
@@ -179,7 +172,7 @@ async function saveSession(pool: any, session: BotSessionRecord): Promise<void> 
   }
 }
 
-const SYSTEM_PROMPT = `You are Zynocs AI Intake Assistant, representing Zynocs Enterprise Software Engineering (https://zynocs.com, Contact: +91-6300438109, Sales@zynocs.com).
+const SYSTEM_PROMPT = `You are Zynocs AI Intake Assistant, representing Zynocs Enterprise Software Engineering (https://zynocs.com, Contact: +91-6300438109, zynocsofficial@gmail.com).
 Services: Web Architecture, Mobile Ecosystems, Cloud Infrastructure, AI & Machine Learning, Cybersecurity, Data Engineering.
 SLAs: Initial principal architect response < 12 hours, 100% IP ownership, Mutual NDA available on request.
 
@@ -315,73 +308,6 @@ async function callOpenAI(
   return parseAiJson(text) || { reply: text };
 }
 
-function runGuidedFallback(
-  userMessage: string,
-  knownLead: ExtractedLeadData,
-  channel: string
-): { reply: string; extractedLead: ExtractedLeadData } {
-  const updated: ExtractedLeadData = { ...knownLead };
-  const msg = userMessage.trim();
-
-  // Extract email or phone if present
-  const emailMatch = msg.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-  const phoneMatch = msg.match(/\+?\d[\d\s-]{7,15}\d/);
-  if (emailMatch) updated.contact = emailMatch[0];
-  else if (phoneMatch && !updated.contact) updated.contact = phoneMatch[0].trim();
-
-  // Detect service keyword
-  const lower = msg.toLowerCase();
-  if (!updated.service) {
-    if (lower.includes('ai') || lower.includes('bot') || lower.includes('ml')) {
-      updated.service = 'AI & Machine Learning';
-    } else if (lower.includes('mobile') || lower.includes('app') || lower.includes('ios') || lower.includes('android')) {
-      updated.service = 'Mobile Ecosystems';
-    } else if (lower.includes('cloud') || lower.includes('aws') || lower.includes('devops')) {
-      updated.service = 'Cloud Infrastructure';
-    } else if (lower.includes('security') || lower.includes('audit')) {
-      updated.service = 'Cybersecurity';
-    } else if (lower.includes('data')) {
-      updated.service = 'Data Engineering';
-    } else if (lower.includes('web') || lower.includes('site') || lower.includes('saas') || lower.includes('crm')) {
-      updated.service = 'Web Architecture';
-    }
-  }
-
-  // Capture problem if message has substance and isn't just a short greeting/email
-  const isGreeting = /^(hi|hello|hey|good morning|good evening|hlo|yo)\b[!.? ]*$/i.test(msg);
-  if (!isGreeting && msg.length >= 12 && !emailMatch && !updated.problem) {
-    updated.problem = msg.slice(0, 140);
-  } else if (!isGreeting && msg.length >= 15 && !updated.problem) {
-    updated.problem = msg.slice(0, 140);
-  }
-
-  // If user didn't give name yet and provided a short name-like reply when asked
-  if (!updated.name && !isGreeting && !emailMatch && msg.split(' ').length <= 4 && updated.problem) {
-    updated.name = msg;
-  }
-
-  if (!updated.problem) {
-    return {
-      reply:
-        "Welcome to Zynocs! I can connect you directly with our Principal Architecture team. Could you briefly tell me what software problem or project you're looking to build (Web, Mobile, Cloud, AI, or Security)?",
-      extractedLead: updated
-    };
-  }
-
-  if (!updated.contact && channel !== 'whatsapp') {
-    return {
-      reply: `Got it — we can definitely help with ${updated.service || 'your project'}. What is your name and best work email or WhatsApp number so our lead architect can reach out within 12 hours?`,
-      extractedLead: updated
-    };
-  }
-
-  updated.readyToForward = true;
-  return {
-    reply: `Thank you${updated.name ? `, ${updated.name}` : ''}! I've logged your ${updated.service || 'Architecture'} request directly into our engineering CRM pipeline. Our Principal Architect will review it and reach out within 12 hours.`,
-    extractedLead: updated
-  };
-}
-
 export async function processBotMessage(params: {
   pool: any;
   sessionId: string;
@@ -405,16 +331,20 @@ export async function processBotMessage(params: {
 
   session.messages.push({ role: 'user', content: userMessage.trim() });
 
-  const primaryPref = (process.env.AI_PROVIDER || 'gemini').toLowerCase().trim();
-  const fallbackPref = (process.env.AI_FALLBACK_PROVIDER || (primaryPref === 'openai' ? 'gemini' : 'openai')).toLowerCase().trim();
+  const primaryPref = (process.env.AI_PROVIDER || 'guided').toLowerCase().trim();
+  const fallbackPref = (process.env.AI_FALLBACK_PROVIDER || 'none').toLowerCase().trim();
 
+  const isGuidedOnly = ['guided', 'none', 'off', 'offline', 'local'].includes(primaryPref);
   const order: Array<'gemini' | 'openai'> = [];
-  if (primaryPref === 'openai') {
-    order.push('openai');
-    if (fallbackPref === 'gemini') order.push('gemini');
-  } else {
-    order.push('gemini');
-    if (fallbackPref === 'openai') order.push('openai');
+
+  if (!isGuidedOnly) {
+    if (primaryPref === 'openai') {
+      order.push('openai');
+      if (fallbackPref === 'gemini') order.push('gemini');
+    } else if (primaryPref === 'gemini') {
+      order.push('gemini');
+      if (fallbackPref === 'openai') order.push('openai');
+    }
   }
 
   let aiResult: { reply: string; extractedLead?: ExtractedLeadData } | null = null;
@@ -437,7 +367,7 @@ export async function processBotMessage(params: {
   }
 
   if (!aiResult) {
-    aiResult = runGuidedFallback(userMessage, session.leadData, channel);
+    aiResult = runGuidedAssistant(userMessage, session.leadData, channel);
     providerUsed = 'guided';
   }
 

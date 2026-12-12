@@ -38,8 +38,8 @@ export const Careers: React.FC = () => {
             <span className="flex h-2 w-2 rounded-full bg-green-500 mr-2 animate-pulse"></span>
             <span className="text-brand-300 text-sm font-medium tracking-wide uppercase">We are hiring</span>
           </div>
-          <h1 className="text-4xl sm:text-5xl md:text-7xl font-extrabold text-white mb-6 sm:mb-8 tracking-tight">
-            Build the <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-400 to-accent-500">Impossible</span>
+          <h1 className="text-4xl sm:text-5xl md:text-7xl font-extrabold text-white mb-6 sm:mb-8 tracking-tight leading-[1.15]">
+            Build the <span className="inline-block pb-[0.12em] -mb-[0.12em] text-transparent bg-clip-text bg-gradient-to-r from-brand-400 to-accent-500">Impossible</span>
           </h1>
           <p className="text-base sm:text-xl text-slate-400 max-w-2xl mx-auto leading-relaxed">
             Join a team of visionaries, hackers, and creators. At Zynocs, we don't just follow trends—we write the code that defines them.

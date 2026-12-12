@@ -82,8 +82,8 @@ export const About: React.FC<AboutProps> = ({ onNavigate }) => {
             <span>Who We Are • Enterprise Technology Leaders</span>
           </div>
           
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-extrabold text-white mb-6 tracking-tight leading-[1.1]">
-            About <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-400 via-accent-400 to-indigo-400">Zynocs</span>
+          <h1 className="text-4xl sm:text-6xl md:text-7xl font-extrabold text-white mb-6 tracking-tight leading-[1.15]">
+            About <span className="inline-block pb-[0.12em] -mb-[0.12em] text-transparent bg-clip-text bg-gradient-to-r from-brand-400 via-accent-400 to-indigo-400">Zynocs</span>
           </h1>
 
           <p className="text-lg sm:text-xl text-slate-300 max-w-3xl mx-auto leading-relaxed font-light">

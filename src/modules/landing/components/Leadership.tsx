@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Linkedin, Twitter, ArrowUpRight, Award } from 'lucide-react';
+import { Linkedin, ArrowUpRight, Award } from 'lucide-react';
 import { SpotlightCard } from '@/components/ui/SpotlightCard';
 
 const LeaderImage = ({ src, alt, className }: { src: string; alt: string; className?: string }) => {
@@ -28,15 +28,17 @@ export const Leadership: React.FC = () => {
   const leaders = [
     {
       name: "Yousuf Mohammed Jaleel",
-      role: "Founder & CEO",
+      role: "Co-Founder & CEO",
       bio: "Former Principal Architect at CloudSystems. Yousuf leads the strategic vision of Zynocs, focusing on AI-driven enterprise transformation and next-gen cloud infrastructure.",
-      image: "/images/leadership/yousuf-mohammed-jaleel.jpeg"
+      image: "/images/leadership/yousuf-mohammed-jaleel.jpeg",
+      linkedin: "https://www.linkedin.com/in/yousuf-mohammed-jaleel/"
     },
     {
       name: "Mohammed Khaja Moinuddin",
-      role: "Founder & Chairperson",
+      role: "Co-Founder & Chairperson",
       bio: "A veteran in cybersecurity and corporate governance. Mohammed ensures Zynocs remains at the forefront of secure, ethical technological advancement and global expansion.",
-      image: "/images/leadership/mohammed-khaja-moinuddin.jpeg"
+      image: "/images/leadership/mohammed-khaja-moinuddin.jpeg",
+      linkedin: "https://www.linkedin.com/in/khajamoinuddinmd/"
     }
   ];
 
@@ -77,15 +79,23 @@ export const Leadership: React.FC = () => {
                   {leader.bio}
                 </p>
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 sm:gap-4">
-                  <a href="#" aria-label={`${leader.name} LinkedIn`} className="text-slate-500 hover:text-white transition-colors bg-slate-800/50 p-2 rounded-lg hover:bg-slate-800">
+                  <a
+                    href={leader.linkedin}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${leader.name} LinkedIn`}
+                    className="text-slate-400 hover:text-white transition-colors bg-slate-800/50 p-2 rounded-lg hover:bg-slate-800"
+                  >
                     <Linkedin className="w-4 h-4" />
                   </a>
-                  <a href="#" aria-label={`${leader.name} Twitter`} className="text-slate-500 hover:text-white transition-colors bg-slate-800/50 p-2 rounded-lg hover:bg-slate-800">
-                    <Twitter className="w-4 h-4" />
-                  </a>
-                  <button className="text-xs text-brand-400 hover:text-brand-300 font-medium sm:ml-auto flex items-center group/btn">
+                  <a
+                    href={leader.linkedin}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-brand-400 hover:text-brand-300 font-medium sm:ml-auto flex items-center group/btn"
+                  >
                     View Profile <ArrowUpRight className="ml-1 w-3 h-3 group-hover/btn:translate-x-0.5 group-hover/btn:-translate-y-0.5 transition-transform" />
-                  </button>
+                  </a>
                 </div>
               </div>
             </div>
