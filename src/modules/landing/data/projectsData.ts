@@ -31,32 +31,32 @@ export const projectsData: ProjectItem[] = [
     techStack: ["React", "TypeScript", "WebAssembly", "PDF-Lib", "Web Workers", "Tailwind CSS", "Vite"]
   },
   {
-    id: "estateflow",
-    title: "EstateFlow",
-    subtitle: "Property Discovery, 3D Showcase & Direct Company-to-Customer Connection Platform",
-    category: "Real Estate Discovery & Client Acquisition",
-    badge: "Agency Platform • Built by Zynocs",
-    isPrivate: true,
-    image: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&q=80&w=1200&h=800",
-    gradient: "from-blue-600 via-indigo-600 to-purple-700",
-    description: "Empowers real estate companies to showcase premium properties with immersive 3D digital walkthroughs and connect directly with high-intent buyers and tenants with zero middlemen.",
-    longDescription: "EstateFlow is a specialized real estate showcase and client acquisition platform engineered by Zynocs. Built specifically to connect real estate companies, property developers, and agencies directly with customers, EstateFlow replaces static image galleries with interactive 3D property digital twins and direct client inquiry pipelines. Agencies can publish their property inventory with immersive spatial fidelity and convert interested seekers into direct appointments and sales consultations with zero third-party lead brokers.",
-    tags: ["Property Listings", "Company-to-Customer", "3D Virtual Tours", "Lead Generation", "Direct Booking"],
+    id: "qasr-al-ali",
+    title: "Qasr Al-Ali (A Real Estate Project)",
+    subtitle: "Private Residences, Sky Penthouses & Bespoke Architectural Showcase",
+    category: "Luxury Real Estate & PropTech",
+    badge: "Live Platform • Built by Zynocs",
+    link: "https://qasr-al-ali.vercel.app/",
+    image: "/images/projects/qasr-al-ali.jpg",
+    gradient: "from-amber-500 via-yellow-600 to-stone-700",
+    description: "A bespoke luxury real estate showcase engineered by Zynocs for Private Residences, Sky Penthouses, and Garden Villas—connecting prospective buyers directly with private concierge viewings.",
+    longDescription: "Qasr Al-Ali is a live luxury residential showcase engineered and deployed by Zynocs. Featuring the Crown Penthouse Collection, Sky Collection Residences, and Fairway & Garden Villas, the platform presents bespoke architectural spaces—from satin walnut galleries and Calacatta marble spa baths to crescent salons—inside a refined editorial interface paired with direct private inquiry scheduling.",
+    tags: ["Luxury Real Estate", "Private Residences", "Sky Penthouses", "Architectural Showcase", "Direct Concierge"],
     metrics: [
-      { label: "Customer Inquiries", value: "+280% Qualified Leads" },
-      { label: "Listing Engagement", value: "5.4x Longer than 2D" },
-      { label: "Direct Consultations", value: "64% Booking Rate" },
-      { label: "Connected Agencies", value: "85+ Property Firms" }
+      { label: "Flagship Collections", value: "Sky & Crown Suites" },
+      { label: "Residence Portfolio", value: "Penthouses & Villas" },
+      { label: "Buyer Journey", value: "Direct Concierge" },
+      { label: "Experience", value: "Responsive Edge Web" }
     ],
-    challenge: "Real estate agencies and builders face two major obstacles: (1) Mainstream property portal aggregators charge exorbitant monthly listing fees, bury independent agencies under corporate monopolies, and resell buyer inquiries to competing brokers; (2) Flat 2D photos fail to give prospective buyers and tenants an accurate feel of dimensions, natural lighting, and layout, resulting in high bounce rates and wasted physical site visits with uncommitted clients.",
-    solution: "Zynocs built EstateFlow as an agency-first property showcase and customer connection engine: (1) Interactive WebGL 3D virtual walkthroughs let customers explore residential and commercial spaces room-by-room in full 3D detail from any phone or laptop; (2) Instant direct-connect channels (1-click WhatsApp, phone, and automated calendar viewings) link customers straight to the listing company's sales reps; and (3) Smart qualification intake forms capture customer timelines, preferences, and budgets so companies only spend time on serious, ready-to-act buyers.",
+    challenge: "Ultra-prime residential developments lose buyer conviction on generic listing aggregators that compress photography, strip architectural storytelling, and route high-intent inquiries through competing third-party brokers instead of the developer's private concierge.",
+    solution: "Zynocs architected a bespoke editorial digital residence platform for Qasr Al-Ali: (1) Curated collections spanning Sky Suites, the Crown Penthouse, and Fairway/Garden Villas with dedicated interior room highlights; (2) Refined typography and distraction-free spatial imagery tuned for desktop, tablet, and mobile; and (3) Direct private viewing & brochure inquiry flows connecting buyers straight to the Qasr Al-Ali sales team.",
     keyFeatures: [
-      { title: "Immersive 3D Property Showcase & Virtual Tours", desc: "Ultra-responsive Three.js 4K WebGL digital twins enabling customers to explore layout floor plans, check room dimensions, and toggle daylight modes directly in browser without installing any apps." },
-      { title: "Direct Company-to-Customer Connection Pipeline", desc: "Customers inquire directly with the property company or assigned agent via 1-click verified channels with zero intermediary lead brokers or hidden referral fees." },
-      { title: "Smart Buyer & Tenant Qualification Engine", desc: "Structured inquiry filters that capture target budget, moving timelines, and space specifications to deliver pre-screened, high-intent client leads directly to the agency's sales team." },
-      { title: "Real-Time Agency Portfolio Management", desc: "Intuitive management dashboard allowing real estate companies to effortlessly publish new properties, update availability statuses, manage photos and 3D floor plans, and track customer inquiry volumes." }
+      { title: "Curated Residence & Penthouse Collections", desc: "Dedicated showcase views across the Crown Penthouse, Sky Collection Residences, and Garden/Fairway Villas with clear architectural highlights." },
+      { title: "Interior Gallery & Material Storytelling", desc: "Room-by-room visual presentation highlighting signature finishes such as walnut dressing galleries, bronze-rimmed fairway balconies, and Calacatta marble suites." },
+      { title: "Direct Private Viewing Concierge", desc: "Streamlined inquiry pathways allowing qualified buyers and investors to schedule private appointments directly with zero intermediary lead brokers." },
+      { title: "High-Speed Edge Deployment on Vercel", desc: "Sub-second asset delivery, editorial typography, and responsive layouts optimized cleanly across mobile phones, iPads, and widescreen displays." }
     ],
-    techStack: ["React", "TypeScript", "Three.js / WebGL", "Node.js", "PostgreSQL", "Tailwind CSS", "AWS S3 / CloudFront"]
+    techStack: ["React", "TypeScript", "Tailwind CSS", "Vite", "Responsive Architecture", "Vercel Edge"]
   },
   {
     id: "frigzone",

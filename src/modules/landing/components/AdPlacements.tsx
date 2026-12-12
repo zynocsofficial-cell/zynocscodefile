@@ -70,7 +70,7 @@ export const AdPlacements: React.FC<AdPlacementsProps> = ({ onNavigate }) => {
   const appsList = [
     { id: 'all', name: 'Network-Wide (All Apps)', badge: 'Maximum Reach', traffic: '1.8M+ Monthly Sessions' },
     { id: 'easypdfwork', name: 'EasyPDFWork', badge: 'Productivity & Enterprise', traffic: '850K+ Monthly Tools Used' },
-    { id: 'estateflow', name: 'EstateFlow', badge: 'High-Net-Worth & PropTech', traffic: '120K+ Active Investors' },
+    { id: 'qasr-al-ali', name: 'Qasr Al-Ali', badge: 'Luxury Real Estate & PropTech', traffic: 'Private Residences & Penthouses' },
     { id: 'frigzone', name: 'FrigZone', badge: 'B2B & Industrial Commerce', traffic: '95K+ Commercial Buyers' },
     { id: 'jobbuddy', name: 'JobBuddy', badge: 'Talent & Recruitment', traffic: '250K+ Active Job Seekers' },
     { id: 'pixolstudio', name: 'PixolStudio', badge: 'Creative 3D & Digital Media', traffic: '140K+ Digital Creators' }
