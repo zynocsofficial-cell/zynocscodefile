@@ -1,10 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import {
-  BotMessage,
-  ExtractedLeadData,
+  type BotMessage,
+  type ExtractedLeadData,
   runGuidedAssistant
-} from './guidedEngine.js';
+} from './guidedEngine.ts';
 
 export type { BotMessage, ExtractedLeadData };
 
