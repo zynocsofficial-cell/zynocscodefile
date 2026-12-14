@@ -1,24 +1,4 @@
-export interface BotMessage {
-  role: 'user' | 'assistant';
-  content: string;
-}
-
-export interface ExtractedLeadData {
-  name?: string;
-  company?: string;
-  contact?: string;
-  service?: string;
-  problem?: string;
-  readyToForward?: boolean;
-}
-
-interface FaqRule {
-  id: string;
-  keywords: RegExp;
-  reply: string;
-}
-
-const SERVICE_KEYWORDS: Array<{ service: string; pattern: RegExp }> = [
+const SERVICE_KEYWORDS = [
   {
     service: 'AI & Machine Learning',
     pattern: /\b(ai|llm|chatbot|bot|rag|gemini|openai|ml|machine learning|agent|automation)\b/i
@@ -45,7 +25,7 @@ const SERVICE_KEYWORDS: Array<{ service: string; pattern: RegExp }> = [
   }
 ];
 
-const FAQ_RULES: FaqRule[] = [
+const FAQ_RULES = [
   {
     id: 'contact',
     keywords: /\b(contact|phone|call|number|email|mail|whatsapp|address|location|office|hyderabad|reach|human|talk to)\b/i,
@@ -96,15 +76,15 @@ const FAQ_RULES: FaqRule[] = [
   }
 ];
 
-function detectService(text: string): string | undefined {
+function detectService(text) {
   for (const item of SERVICE_KEYWORDS) {
     if (item.pattern.test(text)) return item.service;
   }
   return undefined;
 }
 
-function extractNameAndCompany(text: string): { name?: string; company?: string } {
-  const result: { name?: string; company?: string } = {};
+function extractNameAndCompany(text) {
+  const result = {};
 
   const nameMatch = text.match(
     /(?:my name is|i am|i'm|this is)\s+([a-zA-Z]+(?:\s+(?!from\b|at\b|with\b|and\b)[a-zA-Z]+){0,2})/i
@@ -125,15 +105,11 @@ function extractNameAndCompany(text: string): { name?: string; company?: string 
 
 /**
  * Rule-based & FAQ Zynocs intake engine that runs with zero external LLM APIs.
- * Shared across server (`/api/bot/engine`) and browser offline fallback.
+ * Shared across Vercel ESM, Render Node strip-types, and browser offline fallback.
  */
-export function runGuidedAssistant(
-  userMessage: string,
-  knownLead: ExtractedLeadData,
-  channel: string
-): { reply: string; extractedLead: ExtractedLeadData } {
-  const updated: ExtractedLeadData = { ...knownLead };
-  const msg = userMessage.trim();
+export function runGuidedAssistant(userMessage, knownLead = {}, channel = 'web_chat') {
+  const updated = { ...knownLead };
+  const msg = String(userMessage || '').trim();
 
   // 1. Extract email or phone if present
   const emailMatch = msg.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);

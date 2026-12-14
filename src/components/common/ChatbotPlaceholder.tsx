@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { readLocalDeals, writeLocalDeals } from '@/services/crmSyncService';
-import { runGuidedAssistant, type ExtractedLeadData } from '../../../api/bot/guidedEngine';
+import { runGuidedAssistant, type ExtractedLeadData } from '../../../api/bot/guidedEngine.mjs';
 
 interface ChatMessage {
   id: string;

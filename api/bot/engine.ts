@@ -4,7 +4,7 @@ import {
   type BotMessage,
   type ExtractedLeadData,
   runGuidedAssistant
-} from './guidedEngine.ts';
+} from './guidedEngine.mjs';
 
 export type { BotMessage, ExtractedLeadData };
 
