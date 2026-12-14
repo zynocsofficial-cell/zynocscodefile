@@ -64,6 +64,7 @@ async function initCrmTable() {
         id VARCHAR(100) PRIMARY KEY,
         company VARCHAR(255) NOT NULL,
         title VARCHAR(500) NOT NULL,
+        mobile_number VARCHAR(50),
         amount NUMERIC(10, 2) NOT NULL DEFAULT 25.0,
         stage VARCHAR(50) NOT NULL DEFAULT 'lead',
         probability INT NOT NULL DEFAULT 10,
@@ -75,6 +76,7 @@ async function initCrmTable() {
         created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
       );
     `);
+    await pool.query(`ALTER TABLE crm_deals ADD COLUMN IF NOT EXISTS mobile_number VARCHAR(50);`);
     crmTableInitialized = true;
   } catch (e) {
     // Graceful in-memory fallback
@@ -319,11 +321,12 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
         try {
           await initCrmTable();
           await pool.query(`
-            INSERT INTO crm_deals (id, company, title, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            INSERT INTO crm_deals (id, company, title, mobile_number, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             ON CONFLICT (id) DO UPDATE SET
               company = EXCLUDED.company,
               title = EXCLUDED.title,
+              mobile_number = EXCLUDED.mobile_number,
               stage = EXCLUDED.stage,
               amount = EXCLUDED.amount,
               probability = EXCLUDED.probability,
@@ -336,6 +339,7 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
             deal.id,
             deal.company || 'Inbound Enterprise Lead',
             deal.title || 'Architectural Scoping',
+            deal.mobileNumber || null,
             deal.amount ?? 25.0,
             deal.stage || 'lead',
             deal.probability ?? 10,
@@ -402,6 +406,7 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
               id: r.id,
               company: r.company,
               title: r.title,
+              mobileNumber: r.mobile_number || undefined,
               amount: parseFloat(r.amount),
               stage: r.stage,
               probability: r.probability,

@@ -1,23 +1,24 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Plus, 
-  Search, 
-  Clock, 
-  Check, 
-  MoreHorizontal, 
-  Flame, 
-  DollarSign, 
-  Filter, 
-  X, 
-  RotateCcw, 
-  Trash2, 
+import {
+  Plus,
+  Search,
+  Clock,
+  Check,
+  MoreHorizontal,
+  Flame,
+  DollarSign,
+  Filter,
+  X,
+  RotateCcw,
+  Trash2,
   ArrowRight,
   TrendingUp,
   CheckCircle2,
   Building2,
   Calendar,
   Sparkles,
-  XCircle
+  XCircle,
+  Phone
 } from 'lucide-react';
 import { auditLogService } from '@/services/auditLogService';
 import {
@@ -36,6 +37,7 @@ export interface CrmDeal {
   id: string;
   company: string;
   title: string;
+  mobileNumber?: string;
   amount: number; // in thousands (e.g. 9.6 = $9.6k)
   stage: StageId;
   probability: number; // e.g. 10, 30, 55, 75, 100, 0
@@ -134,18 +136,19 @@ export const CrmApp: React.FC = () => {
     top: number;
     right: number;
   } | null>(null);
-  
+
   // Drag and Drop States
   const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<StageId | null>(null);
 
   // Selected deal for inspection modal
   const [activeDeal, setActiveDeal] = useState<CrmDeal | null>(null);
-  
+
   // Create deal modal state
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [newCompany, setNewCompany] = useState('');
   const [newTitle, setNewTitle] = useState('');
+  const [newMobileNumber, setNewMobileNumber] = useState('');
   const [newAmount, setNewAmount] = useState('15.0');
   const [newStage, setNewStage] = useState<StageId>('lead');
   const [newAssignee, setNewAssignee] = useState('MK');
@@ -327,10 +330,12 @@ export const CrmApp: React.FC = () => {
     const randomColor = colors[Math.floor(Math.random() * colors.length)];
     const isMK = newAssignee === 'MK';
 
+    const trimmedMobile = newMobileNumber.trim();
     const newDealItem: CrmDeal = {
       id: `deal-${Date.now()}`,
       company: newCompany.trim(),
       title: newTitle.trim(),
+      mobileNumber: trimmedMobile || undefined,
       amount: parsedAmount,
       stage: newStage,
       probability: stageMeta ? stageMeta.defaultProbability : 10,
@@ -359,7 +364,7 @@ export const CrmApp: React.FC = () => {
       action: 'DEAL_CREATED',
       entity: `CrmDeal #${newDealItem.company}`,
       summary: `Created new deal '${newDealItem.company} - ${newDealItem.title}' with pipeline value $${Math.round(parsedAmount * 1000).toLocaleString()} in stage '${newStage.toUpperCase()}'`,
-      details: { stage: newStage, amount: parsedAmount * 1000 },
+      details: { stage: newStage, amount: parsedAmount * 1000, ...(trimmedMobile ? { mobileNumber: trimmedMobile } : {}) },
       node: 'work.zynocs.com',
       severity: 'INFO'
     });
@@ -367,6 +372,7 @@ export const CrmApp: React.FC = () => {
     setCreateModalOpen(false);
     setNewCompany('');
     setNewTitle('');
+    setNewMobileNumber('');
     setNewAmount('15.0');
     setNewStage('lead');
     setNewIsHot(false);
@@ -374,9 +380,11 @@ export const CrmApp: React.FC = () => {
 
   // Filter deals
   const filteredDeals = deals.filter((deal) => {
-    const matchesSearch = 
-      deal.company.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      deal.title.toLowerCase().includes(searchQuery.toLowerCase());
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      deal.company.toLowerCase().includes(q) ||
+      deal.title.toLowerCase().includes(q) ||
+      (deal.mobileNumber || '').toLowerCase().includes(q);
     const matchesAssignee = selectedAssignee === 'all' || deal.assignee === selectedAssignee;
     return matchesSearch && matchesAssignee;
   });
@@ -390,7 +398,7 @@ export const CrmApp: React.FC = () => {
 
   return (
     <div className="space-y-4 sm:space-y-6 select-none animate-fade-in font-sans min-w-0">
-      
+
       {/* Top Header & Telemetry Bar */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-[#090f1a] border border-[#182334] shadow-2xl backdrop-blur-xl">
         <div className="space-y-1.5 min-w-0">
@@ -496,13 +504,12 @@ export const CrmApp: React.FC = () => {
                     block: 'nearest'
                   });
                 }}
-                className={`px-3 py-1.5 rounded-xl text-[11px] font-mono font-bold whitespace-nowrap border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
-                  isActive
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-mono font-bold whitespace-nowrap border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${isActive
                     ? col.id === 'lost'
                       ? 'bg-rose-500 text-white border-rose-500 shadow-md shadow-rose-500/20'
                       : 'bg-[#14b8a6] text-slate-950 border-[#14b8a6] shadow-md shadow-[#14b8a6]/20'
                     : 'bg-[#090f1a] text-slate-400 border-[#182334] hover:text-white hover:border-slate-700'
-                }`}
+                  }`}
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-slate-950' : col.dotColor}`} />
                 <span>{col.label}</span>
@@ -533,13 +540,12 @@ export const CrmApp: React.FC = () => {
               onDragOver={(e) => handleDragOver(e, col.id)}
               onDragLeave={(e) => handleDragLeave(e, col.id)}
               onDrop={(e) => handleDrop(e, col.id)}
-              className={`w-[82vw] max-w-[330px] sm:w-[300px] lg:w-[310px] xl:w-auto xl:max-w-none shrink-0 snap-start flex flex-col rounded-2xl bg-[#090f1a] border transition-all duration-300 min-w-0 min-h-[480px] sm:min-h-[540px] xl:min-h-[580px] ${
-                isOver
+              className={`w-[82vw] max-w-[330px] sm:w-[300px] lg:w-[310px] xl:w-auto xl:max-w-none shrink-0 snap-start flex flex-col rounded-2xl bg-[#090f1a] border transition-all duration-300 min-w-0 min-h-[480px] sm:min-h-[540px] xl:min-h-[580px] ${isOver
                   ? isLostCol
                     ? 'border-rose-500 bg-[#160c12] ring-2 ring-rose-500/40 shadow-xl shadow-rose-500/10 scale-[1.01]'
                     : 'border-[#14b8a6] bg-[#0c1624] ring-2 ring-[#14b8a6]/40 shadow-xl shadow-[#14b8a6]/10 scale-[1.01]'
                   : 'border-[#162030]'
-              }`}
+                }`}
             >
               {/* Column Header with Smooth Counter */}
               <div className="p-3.5 border-b border-[#141e2e] space-y-1">
@@ -551,13 +557,12 @@ export const CrmApp: React.FC = () => {
                     </span>
                   </div>
 
-                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border transition-colors shrink-0 ${
-                    isLostCol
+                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border transition-colors shrink-0 ${isLostCol
                       ? 'bg-rose-950/40 border-rose-500/30 text-rose-300'
                       : isWonCol
-                      ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
-                      : 'bg-[#141d2b] border-[#1f2d40] text-slate-300'
-                  }`}>
+                        ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+                        : 'bg-[#141d2b] border-[#1f2d40] text-slate-300'
+                    }`}>
                     {colDeals.length}
                   </span>
                 </div>
@@ -569,8 +574,8 @@ export const CrmApp: React.FC = () => {
                       isWonCol
                         ? 'text-[#2dd4bf] font-bold'
                         : isLostCol
-                        ? 'text-rose-400 font-bold'
-                        : 'text-slate-400'
+                          ? 'text-rose-400 font-bold'
+                          : 'text-slate-400'
                     }
                   />
                 </div>
@@ -589,9 +594,8 @@ export const CrmApp: React.FC = () => {
                       onDragStart={(e) => handleDragStart(e, deal.id)}
                       onDragEnd={handleDragEnd}
                       onClick={() => setActiveDeal(deal)}
-                      className={`group relative p-3.5 rounded-xl bg-[#111927] border border-[#1b283b] hover:border-slate-700 hover:shadow-xl hover:shadow-black/40 transition-all duration-300 ease-out cursor-pointer xl:cursor-grab xl:active:cursor-grabbing min-w-0 ${
-                        isDragging ? 'opacity-30 scale-95 ring-2 ring-[#14b8a6]' : ''
-                      } ${isMenuOpen ? 'border-slate-600' : ''} ${isLostCol ? 'hover:border-rose-500/40' : ''}`}
+                      className={`group relative p-3.5 rounded-xl bg-[#111927] border border-[#1b283b] hover:border-slate-700 hover:shadow-xl hover:shadow-black/40 transition-all duration-300 ease-out cursor-pointer xl:cursor-grab xl:active:cursor-grabbing min-w-0 ${isDragging ? 'opacity-30 scale-95 ring-2 ring-[#14b8a6]' : ''
+                        } ${isMenuOpen ? 'border-slate-600' : ''} ${isLostCol ? 'hover:border-rose-500/40' : ''}`}
                     >
                       {/* Top Row: Avatar Initial + Company & Deal Title + Three-Dot Move Trigger */}
                       <div className="flex items-start justify-between gap-2 min-w-0">
@@ -629,11 +633,10 @@ export const CrmApp: React.FC = () => {
                               right: Math.max(12, window.innerWidth - rect.right)
                             });
                           }}
-                          className={`p-1.5 rounded-lg transition-colors shrink-0 -mr-0.5 -mt-0.5 cursor-pointer ${
-                            isMenuOpen
+                          className={`p-1.5 rounded-lg transition-colors shrink-0 -mr-0.5 -mt-0.5 cursor-pointer ${isMenuOpen
                               ? 'bg-[#1f2c40] text-white'
                               : 'text-slate-400 hover:text-white bg-[#172132]/70 hover:bg-[#1f2c40]'
-                          }`}
+                            }`}
                           title="Move Stage"
                           aria-label={`Move ${deal.company} stage`}
                         >
@@ -643,9 +646,8 @@ export const CrmApp: React.FC = () => {
 
                       {/* Middle Row: Amount & Probability */}
                       <div className="flex items-baseline justify-between mt-3 mb-1 gap-2">
-                        <span className={`text-base font-extrabold font-mono tracking-tight ${
-                          isWonCol ? 'text-[#2dd4bf]' : isLostCol ? 'text-rose-400' : 'text-white'
-                        }`}>
+                        <span className={`text-base font-extrabold font-mono tracking-tight ${isWonCol ? 'text-[#2dd4bf]' : isLostCol ? 'text-rose-400' : 'text-white'
+                          }`}>
                           ${deal.amount.toFixed(1)}k
                         </span>
 
@@ -654,12 +656,18 @@ export const CrmApp: React.FC = () => {
                         </span>
                       </div>
 
+                      {deal.mobileNumber && (
+                        <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-300 mt-1 truncate">
+                          <Phone className="w-3 h-3 text-teal-400 shrink-0" />
+                          <span className="truncate">{deal.mobileNumber}</span>
+                        </div>
+                      )}
+
                       {/* Progress Bar */}
                       <div className="w-full h-1 bg-[#1a2536] rounded-full overflow-hidden my-2">
                         <div
-                          className={`h-full rounded-full transition-all duration-500 ease-out ${
-                            isLostCol ? 'bg-rose-500/60' : 'bg-[#2dd4bf]'
-                          }`}
+                          className={`h-full rounded-full transition-all duration-500 ease-out ${isLostCol ? 'bg-rose-500/60' : 'bg-[#2dd4bf]'
+                            }`}
                           style={{ width: `${deal.probability}%` }}
                         />
                       </div>
@@ -667,9 +675,8 @@ export const CrmApp: React.FC = () => {
                       {/* Bottom Row: Date / Hot / Overdue Badge */}
                       <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                          <span className={`text-[11px] font-mono flex items-center gap-1 ${
-                            isLostCol ? 'text-rose-400/80' : 'text-slate-400'
-                          }`}>
+                          <span className={`text-[11px] font-mono flex items-center gap-1 ${isLostCol ? 'text-rose-400/80' : 'text-slate-400'
+                            }`}>
                             <Clock className="w-3 h-3 text-slate-500 shrink-0" />
                             <span className="truncate">{deal.date}</span>
                           </span>
@@ -701,13 +708,12 @@ export const CrmApp: React.FC = () => {
 
                 {/* Empty State / Drop Target Indicator */}
                 {colDeals.length === 0 && (
-                  <div className={`h-36 rounded-xl border-2 border-dashed flex flex-col items-center justify-center p-4 text-center transition-all duration-300 ${
-                    isOver 
+                  <div className={`h-36 rounded-xl border-2 border-dashed flex flex-col items-center justify-center p-4 text-center transition-all duration-300 ${isOver
                       ? isLostCol
                         ? 'border-rose-500 bg-[#1a0e14] text-rose-400'
-                        : 'border-[#14b8a6] bg-[#0c1624] text-[#14b8a6]' 
+                        : 'border-[#14b8a6] bg-[#0c1624] text-[#14b8a6]'
                       : 'border-[#182334] text-slate-600'
-                  }`}>
+                    }`}>
                     <span className="text-xs font-mono font-medium">Drop deal here</span>
                     <span className="text-[10px] text-slate-500 mt-1">Updates stage to {col.label}</span>
                   </div>
@@ -762,13 +768,12 @@ export const CrmApp: React.FC = () => {
                       handleQuickMove(activeDeal.id, c.id);
                       setActiveDeal((prev) => prev ? { ...prev, stage: c.id, probability: c.defaultProbability } : null);
                     }}
-                    className={`py-2 sm:py-1.5 px-2 text-[11px] sm:text-[10px] font-mono rounded-lg transition-all font-bold cursor-pointer ${
-                      activeDeal.stage === c.id
+                    className={`py-2 sm:py-1.5 px-2 text-[11px] sm:text-[10px] font-mono rounded-lg transition-all font-bold cursor-pointer ${activeDeal.stage === c.id
                         ? c.id === 'lost'
                           ? 'bg-rose-500 text-white shadow-md shadow-rose-500/20'
                           : 'bg-[#14b8a6] text-slate-950 shadow-md shadow-[#14b8a6]/20'
                         : 'text-slate-400 hover:text-white hover:bg-slate-800'
-                    }`}
+                      }`}
                   >
                     {c.label}
                   </button>
@@ -784,9 +789,8 @@ export const CrmApp: React.FC = () => {
               </div>
               <div>
                 <span className="text-slate-500 block text-[10px]">Win Probability</span>
-                <span className={`text-sm sm:text-base font-bold block mt-0.5 ${
-                  activeDeal.stage === 'lost' ? 'text-rose-400' : 'text-[#2dd4bf]'
-                }`}>
+                <span className={`text-sm sm:text-base font-bold block mt-0.5 ${activeDeal.stage === 'lost' ? 'text-rose-400' : 'text-[#2dd4bf]'
+                  }`}>
                   {activeDeal.probability}%
                 </span>
               </div>
@@ -798,6 +802,18 @@ export const CrmApp: React.FC = () => {
                 <span className="text-slate-500 block text-[10px]">Target Date</span>
                 <span className="text-xs sm:text-sm font-bold text-slate-200 block mt-0.5">{activeDeal.date}</span>
               </div>
+              {activeDeal.mobileNumber && (
+                <div className="col-span-2 pt-2 border-t border-[#1c293d]">
+                  <span className="text-slate-500 block text-[10px]">Mobile Number</span>
+                  <a
+                    href={`tel:${activeDeal.mobileNumber.replace(/[^\d+]/g, '')}`}
+                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-teal-400 hover:text-teal-300 mt-0.5"
+                  >
+                    <Phone className="w-3.5 h-3.5 shrink-0" />
+                    <span>{activeDeal.mobileNumber}</span>
+                  </a>
+                </div>
+              )}
             </div>
 
             {/* Actions */}
@@ -877,6 +893,24 @@ export const CrmApp: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Mobile Number
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                    <Phone className="w-4 h-4" />
+                  </div>
+                  <input
+                    type="tel"
+                    value={newMobileNumber}
+                    onChange={(e) => setNewMobileNumber(e.target.value)}
+                    placeholder="e.g. +91 98765 43210"
+                    className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl pl-10 pr-3.5 py-2.5 text-sm sm:text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Deal Scope / Project Title <span className="text-teal-400">*</span>
                 </label>
                 <input
@@ -931,18 +965,16 @@ export const CrmApp: React.FC = () => {
               </div>
 
               {/* Priority Toggle Card */}
-              <label 
-                htmlFor="hotDeal" 
-                className={`flex items-center justify-between gap-3 p-3 sm:p-3.5 rounded-xl border transition-all cursor-pointer ${
-                  newIsHot 
-                    ? 'bg-amber-500/10 border-amber-500/30' 
+              <label
+                htmlFor="hotDeal"
+                className={`flex items-center justify-between gap-3 p-3 sm:p-3.5 rounded-xl border transition-all cursor-pointer ${newIsHot
+                    ? 'bg-amber-500/10 border-amber-500/30'
                     : 'bg-[#0c1524] border-[#1c293d] hover:border-slate-700'
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    newIsHot ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-800 text-slate-400'
-                  }`}>
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${newIsHot ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-800 text-slate-400'
+                    }`}>
                     <Flame className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
@@ -1011,16 +1043,14 @@ export const CrmApp: React.FC = () => {
                       handleQuickMove(moveMenu.deal.id, col.id);
                       setMoveMenu(null);
                     }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium transition-colors ${
-                      isCurrent
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs font-medium transition-colors ${isCurrent
                         ? 'text-slate-400/80 cursor-default'
                         : 'text-slate-100 hover:bg-[#1a2535] hover:text-white cursor-pointer'
-                    }`}
+                      }`}
                   >
                     <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${col.dotColor} ${
-                        isCurrent ? 'opacity-50' : ''
-                      }`}
+                      className={`w-2 h-2 rounded-full shrink-0 ${col.dotColor} ${isCurrent ? 'opacity-50' : ''
+                        }`}
                     />
                     <span className="truncate">
                       {col.label}

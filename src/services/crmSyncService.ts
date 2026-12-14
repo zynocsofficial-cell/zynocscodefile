@@ -10,6 +10,7 @@ export interface SyncableDeal {
   id: string;
   company: string;
   title: string;
+  mobileNumber?: string;
   amount: number;
   stage: SyncStageId;
   probability: number;

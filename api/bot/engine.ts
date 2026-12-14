@@ -87,6 +87,7 @@ async function ensureBotTables(pool: any): Promise<void> {
         id VARCHAR(100) PRIMARY KEY,
         company VARCHAR(255) NOT NULL,
         title VARCHAR(500) NOT NULL,
+        mobile_number VARCHAR(50),
         amount NUMERIC(10, 2) NOT NULL DEFAULT 25.0,
         stage VARCHAR(50) NOT NULL DEFAULT 'lead',
         probability INT NOT NULL DEFAULT 10,
@@ -98,6 +99,7 @@ async function ensureBotTables(pool: any): Promise<void> {
         created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
       );
     `);
+    await pool.query(`ALTER TABLE crm_deals ADD COLUMN IF NOT EXISTS mobile_number VARCHAR(50);`);
     botTableReady = true;
   } catch {
     // Graceful memory fallback
@@ -403,10 +405,17 @@ export async function processBotMessage(params: {
     const problemText = (session.leadData.problem || '').slice(0, 70);
     const dealId = `bot-${Date.now()}`;
 
+    const detectedMobile =
+      senderPhone ||
+      (session.leadData.contact && !session.leadData.contact.includes('@')
+        ? session.leadData.contact
+        : undefined);
+
     createdDeal = {
       id: dealId,
       company: companyName,
       title: `[${channelLabel}] ${serviceLabel}: ${problemText}`,
+      mobileNumber: detectedMobile,
       amount: 25.0,
       stage: 'lead',
       probability: 10,
@@ -422,14 +431,15 @@ export async function processBotMessage(params: {
         await ensureBotTables(pool);
         await pool.query(
           `
-          INSERT INTO crm_deals (id, company, title, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          INSERT INTO crm_deals (id, company, title, mobile_number, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
           ON CONFLICT (id) DO NOTHING;
         `,
           [
             createdDeal.id,
             createdDeal.company,
             createdDeal.title,
+            createdDeal.mobileNumber || null,
             createdDeal.amount,
             createdDeal.stage,
             createdDeal.probability,
