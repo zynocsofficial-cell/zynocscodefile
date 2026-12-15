@@ -1,61 +1,40 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  FileText, 
-  Search, 
-  Download, 
-  Eye, 
-  Shield, 
-  Clock, 
-  CheckCircle2, 
-  Tag, 
-  FolderLock, 
-  Filter, 
-  Building2, 
-  FileSignature, 
-  Scale, 
-  Cpu, 
-  DollarSign, 
-  Users,
-  ExternalLink,
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Search,
+  Download,
+  Eye,
+  FolderLock,
   Lock,
   Plus,
   Trash2,
-  X
+  X,
+  UserCheck
 } from 'lucide-react';
 import { SpotlightCard } from '@/components/ui/SpotlightCard';
+import {
+  CONTACTS_UPDATED_EVENT,
+  fetchAndMergeBackendContacts,
+  readLocalContacts,
+  type ContactRecord
+} from '@/services/contactsSyncService';
+import { documentsSync, type CorporateDocument } from '@/services/workspaceSyncService';
 
-export interface CorporateDocument {
-  id: string;
-  title: string;
-  category: 'Governance' | 'Legal & NDAs' | 'Technical Architecture' | 'Financial & CapTable' | 'HR & Policies';
-  referenceNo: string;
-  effectiveDate: string;
-  status: 'Executed' | 'Ratified' | 'Archived' | 'In Review';
-  confidentiality: 'Board Eyes Only' | 'Strictly Confidential' | 'Internal Enterprise';
-  signatories: string[];
-  summary: string;
-  content: string;
-}
-
-const LOCAL_STORAGE_KEY = 'zynocs_corporate_documents_v6';
+export type { CorporateDocument };
 
 export const DocumentsApp: React.FC = () => {
-  const [documents, setDocuments] = useState<CorporateDocument[]>(() => {
-    try {
-      const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.error('Failed to parse corporate documents from storage:', e);
-    }
-    return [];
-  });
+  const [documents, setDocuments] = useState<CorporateDocument[]>(() => documentsSync.readLocal());
+  const docsRef = useRef<CorporateDocument[]>(documents);
+  const [contacts, setContacts] = useState<ContactRecord[]>(() => readLocalContacts());
+  const contactsRef = useRef<ContactRecord[]>(contacts);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [contactFilterId, setContactFilterId] = useState<string>('ALL');
   const [activeDocModal, setActiveDocModal] = useState<CorporateDocument | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // New Document Form State
+  const [contactId, setContactId] = useState('');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<CorporateDocument['category']>('Legal & NDAs');
   const [referenceNo, setReferenceNo] = useState('');
@@ -66,12 +45,55 @@ export const DocumentsApp: React.FC = () => {
   const [content, setContent] = useState('');
 
   useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(documents));
-    } catch (e) {
-      console.error('Failed to save documents to storage:', e);
-    }
+    docsRef.current = documents;
+    documentsSync.writeLocal(documents, false);
   }, [documents]);
+
+  useEffect(() => {
+    let mounted = true;
+    const syncDocs = () => {
+      const latest = documentsSync.readLocal();
+      setDocuments((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(latest)) return prev;
+        docsRef.current = latest;
+        return latest;
+      });
+    };
+    const syncContacts = () => {
+      const latest = readLocalContacts();
+      setContacts((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(latest)) return prev;
+        contactsRef.current = latest;
+        return latest;
+      });
+    };
+    const refresh = async () => {
+      const [mergedDocs, mergedContacts] = await Promise.all([
+        documentsSync.fetchAndMerge(docsRef.current),
+        fetchAndMergeBackendContacts(contactsRef.current)
+      ]);
+      if (!mounted) return;
+      if (mergedDocs) {
+        docsRef.current = mergedDocs;
+        setDocuments(mergedDocs);
+      }
+      if (mergedContacts) {
+        contactsRef.current = mergedContacts;
+        setContacts(mergedContacts);
+      }
+    };
+
+    void refresh();
+    window.addEventListener(documentsSync.updatedEvent, syncDocs);
+    window.addEventListener(CONTACTS_UPDATED_EVENT, syncContacts);
+    window.addEventListener('focus', refresh);
+    return () => {
+      mounted = false;
+      window.removeEventListener(documentsSync.updatedEvent, syncDocs);
+      window.removeEventListener(CONTACTS_UPDATED_EVENT, syncContacts);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
 
   const categories = [
     'All',
@@ -93,6 +115,7 @@ export const DocumentsApp: React.FC = () => {
 
     const newDoc: CorporateDocument = {
       id: `doc-${Date.now()}`,
+      contactId: contactId || undefined,
       title: title.trim(),
       category,
       referenceNo: referenceNo.trim() || `ZYN-DOC-${Math.floor(100 + Math.random() * 900)}`,
@@ -104,8 +127,14 @@ export const DocumentsApp: React.FC = () => {
       content: content.trim() || `CORPORATE RECORD OF ZYNOCS ENTERPRISE\nTITLE: ${title.trim()}\nEFFECTIVE DATE: ${new Date().toLocaleDateString()}\n\nEXECUTED IN FULL BY AUTHORIZED OFFICERS.`
     };
 
-    setDocuments(prev => [newDoc, ...prev]);
+    const next = [newDoc, ...docsRef.current];
+    docsRef.current = next;
+    setDocuments(next);
+    documentsSync.writeLocal(next, true);
+    void documentsSync.upsertBackend(newDoc);
+
     setIsAddModalOpen(false);
+    setContactId('');
     setTitle('');
     setReferenceNo('');
     setSummary('');
@@ -114,7 +143,11 @@ export const DocumentsApp: React.FC = () => {
 
   const handleDeleteDocument = (docId: string) => {
     if (window.confirm('Are you sure you want to permanently delete this document from the vault?')) {
-      setDocuments(prev => prev.filter(d => d.id !== docId));
+      const next = docsRef.current.filter(d => d.id !== docId);
+      docsRef.current = next;
+      setDocuments(next);
+      documentsSync.writeLocal(next, true);
+      void documentsSync.deleteBackend(docId);
       if (activeDocModal?.id === docId) {
         setActiveDocModal(null);
       }
@@ -126,7 +159,8 @@ export const DocumentsApp: React.FC = () => {
                           doc.referenceNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           doc.summary.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = selectedCategory === 'All' || doc.category === selectedCategory;
-    return matchesSearch && matchesCategory;
+    const matchesContact = contactFilterId === 'ALL' || doc.contactId === contactFilterId;
+    return matchesSearch && matchesCategory && matchesContact;
   });
 
   const getConfidentialityBadge = (level: string) => {
@@ -180,16 +214,31 @@ export const DocumentsApp: React.FC = () => {
       </div>
 
       {/* Search & Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search documents by title, reference #, or clause..."
-            className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono"
-          />
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search documents by title, reference #, or clause..."
+              className="w-full bg-slate-950/80 border border-slate-800 rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono"
+            />
+          </div>
+
+          <select
+            value={contactFilterId}
+            onChange={(e) => setContactFilterId(e.target.value)}
+            className="px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-200 font-mono focus:outline-none focus:border-cyan-500"
+          >
+            <option value="ALL">All Contacts / Internal</option>
+            {contacts.map((c) => (
+              <option key={c.id} value={c.id}>
+                Contact: {c.name} ({c.company})
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
@@ -249,6 +298,16 @@ export const DocumentsApp: React.FC = () => {
                   <h4 className="text-sm font-bold text-white group-hover:text-cyan-300 transition-colors mt-0.5 leading-snug">
                     {doc.title}
                   </h4>
+                  {(() => {
+                    const linkedContact = doc.contactId ? contacts.find((c) => c.id === doc.contactId) : undefined;
+                    if (!linkedContact) return null;
+                    return (
+                      <span className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
+                        <UserCheck className="w-3 h-3" />
+                        <span>{linkedContact.name} ({linkedContact.company})</span>
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 <p className="text-xs text-slate-400 leading-relaxed line-clamp-3">
@@ -308,6 +367,25 @@ export const DocumentsApp: React.FC = () => {
             </div>
 
             <form onSubmit={handleCreateDocument} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
+                  <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Linked Customer / Contact (Optional)</span>
+                </label>
+                <select
+                  value={contactId}
+                  onChange={(e) => setContactId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#0c1524] border border-[#1c293d] text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                >
+                  <option value="">Internal / Company-wide Document</option>
+                  {contacts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} — {c.company}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Document Title <span className="text-cyan-400">*</span>

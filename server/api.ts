@@ -7,6 +7,15 @@ import {
   processBotMessage,
   sendWhatsAppCloudReply
 } from '../api/bot/engine.ts';
+import {
+  backfillContactsForUnlinkedDeals,
+  deleteContactRecord,
+  ensureContactsSchema,
+  listContactsRecords,
+  resolveOrCreateContactForDeal,
+  upsertContactRecord
+} from '../api/contactsStore.mjs';
+import { handleWorkspaceRoute } from '../api/workspaceStore.mjs';
 
 loadLocalDotEnv();
 
@@ -31,9 +40,21 @@ export const pool = new Pool(
       }
 );
 
-// Shared in-memory deal store across all subdomains & browsers
+// Shared in-memory deal & contacts store across all subdomains & browsers
 let sharedCrmDeals: any[] = [];
 const deletedCrmDealIds = new Set<string>();
+let sharedContacts: any[] = [];
+const deletedContactIds = new Set<string>();
+const sharedWorkspaceMemory = {
+  accounts: [] as any[],
+  deletedAccounts: new Set<string>(),
+  documents: [] as any[],
+  deletedDocuments: new Set<string>(),
+  tasks: [] as any[],
+  deletedTasks: new Set<string>(),
+  assignments: [] as any[],
+  deletedAssignments: new Set<string>()
+};
 let crmTableInitialized = false;
 let iamTablesInitialized = false;
 let memoryIamUsers: any[] = [];
@@ -62,6 +83,7 @@ async function initCrmTable() {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS crm_deals (
         id VARCHAR(100) PRIMARY KEY,
+        contact_id VARCHAR(100),
         company VARCHAR(255) NOT NULL,
         title VARCHAR(500) NOT NULL,
         mobile_number VARCHAR(50),
@@ -77,6 +99,7 @@ async function initCrmTable() {
       );
     `);
     await pool.query(`ALTER TABLE crm_deals ADD COLUMN IF NOT EXISTS mobile_number VARCHAR(50);`);
+    await ensureContactsSchema(pool);
     crmTableInitialized = true;
   } catch (e) {
     // Graceful in-memory fallback
@@ -309,6 +332,16 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
 
         deletedCrmDealIds.delete(deal.id);
 
+        const resolvedContactId = await resolveOrCreateContactForDeal(
+          pool,
+          deal,
+          sharedContacts,
+          deletedContactIds
+        ).catch(() => deal.contactId);
+        if (resolvedContactId !== undefined) {
+          deal.contactId = resolvedContactId === null ? undefined : resolvedContactId;
+        }
+
         // Add or update in shared memory
         const idx = sharedCrmDeals.findIndex((d: any) => d.id === deal.id);
         if (idx >= 0) {
@@ -321,9 +354,10 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
         try {
           await initCrmTable();
           await pool.query(`
-            INSERT INTO crm_deals (id, company, title, mobile_number, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            INSERT INTO crm_deals (id, contact_id, company, title, mobile_number, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             ON CONFLICT (id) DO UPDATE SET
+              contact_id = COALESCE(EXCLUDED.contact_id, crm_deals.contact_id),
               company = EXCLUDED.company,
               title = EXCLUDED.title,
               mobile_number = EXCLUDED.mobile_number,
@@ -337,6 +371,7 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
               is_hot = EXCLUDED.is_hot;
           `, [
             deal.id,
+            deal.contactId || null,
             deal.company || 'Inbound Enterprise Lead',
             deal.title || 'Architectural Scoping',
             deal.mobileNumber || null,
@@ -404,6 +439,7 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
           if (dbRes.rows.length > 0) {
             const dbDeals = dbRes.rows.map((r: any) => ({
               id: r.id,
+              contactId: r.contact_id || undefined,
               company: r.company,
               title: r.title,
               mobileNumber: r.mobile_number || undefined,
@@ -441,6 +477,103 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
         return true;
       }
     }
+  }
+
+  // 4b. Master Contacts Directory API (Customer Profile Hub)
+  if (pathname === '/api/contacts') {
+    if (req.method === 'GET') {
+      try {
+        await backfillContactsForUnlinkedDeals(pool, sharedContacts, deletedContactIds).catch(() => {});
+        const contacts = await listContactsRecords(pool, sharedContacts, deletedContactIds);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({
+          success: true,
+          contacts,
+          deletedIds: Array.from(deletedContactIds)
+        }));
+        return true;
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Failed to fetch contacts', details: err?.message }));
+        return true;
+      }
+    }
+
+    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
+      try {
+        const body = await parseBody(req);
+        if (Array.isArray(body?.contacts)) {
+          const savedList = [];
+          for (const item of body.contacts) {
+            if (item && (item.name || item.company)) {
+              savedList.push(await upsertContactRecord(pool, item, sharedContacts, deletedContactIds));
+            }
+          }
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ success: true, contacts: savedList }));
+          return true;
+        }
+
+        if (!body || (!body.name && !body.company)) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: 'Contact name or company is required.' }));
+          return true;
+        }
+
+        const contact = await upsertContactRecord(pool, body, sharedContacts, deletedContactIds);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, contact }));
+        return true;
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Failed to save contact', details: err?.message }));
+        return true;
+      }
+    }
+
+    if (req.method === 'DELETE') {
+      try {
+        let contactId = url.searchParams.get('id');
+        if (!contactId) {
+          const body = await parseBody(req).catch(() => ({}));
+          contactId = body?.id;
+        }
+        if (!contactId) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: 'Contact id is required.' }));
+          return true;
+        }
+
+        await deleteContactRecord(pool, contactId, sharedContacts, deletedContactIds);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, id: contactId }));
+        return true;
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Failed to delete contact', details: err?.message }));
+        return true;
+      }
+    }
+  }
+
+  // 4c. Contact-Linked Workspace Routes (/api/accounts, /api/documents, /api/tasks, /api/contact-assignments)
+  if (
+    await handleWorkspaceRoute({
+      pathname,
+      url,
+      req,
+      res,
+      pool,
+      parseBody,
+      memoryStore: sharedWorkspaceMemory
+    })
+  ) {
+    return true;
   }
 
   // 5. Live System Architecture & PostgreSQL Schema Introspection
@@ -799,8 +932,12 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
         channel,
         userMessage: String(message),
         senderName,
-        onDealCreated: (deal) => {
+        onDealCreated: async (deal) => {
           deletedCrmDealIds.delete(deal.id);
+          if (!deal.contactId) {
+            const cid = await resolveOrCreateContactForDeal(pool, deal, sharedContacts, deletedContactIds).catch(() => undefined);
+            if (cid) deal.contactId = cid;
+          }
           sharedCrmDeals.unshift(deal);
         }
       });
@@ -856,8 +993,12 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
               userMessage: textBody,
               senderName: contactName,
               senderPhone: fromPhone,
-              onDealCreated: (deal) => {
+              onDealCreated: async (deal) => {
                 deletedCrmDealIds.delete(deal.id);
+                if (!deal.contactId) {
+                  const cid = await resolveOrCreateContactForDeal(pool, deal, sharedContacts, deletedContactIds).catch(() => undefined);
+                  if (cid) deal.contactId = cid;
+                }
                 sharedCrmDeals.unshift(deal);
               }
             });

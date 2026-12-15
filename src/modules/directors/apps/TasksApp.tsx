@@ -1,49 +1,38 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  CheckSquare, 
-  Plus, 
-  Clock, 
-  AlertCircle, 
-  CheckCircle2, 
-  User, 
-  ArrowRight, 
-  Tag, 
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Plus,
   FolderKanban,
-  Flame,
-  ListTodo,
   Trash2,
-  X
+  X,
+  UserCheck
 } from 'lucide-react';
+import {
+  CONTACTS_UPDATED_EVENT,
+  fetchAndMergeBackendContacts,
+  readLocalContacts,
+  type ContactRecord
+} from '@/services/contactsSyncService';
+import {
+  fetchAssignableTeamMembers,
+  tasksSync,
+  type TaskItem,
+  type TeamMemberOption
+} from '@/services/workspaceSyncService';
 
-export interface TaskItem {
-  id: string;
-  title: string;
-  description: string;
-  assignee: string;
-  column: 'Backlog' | 'In Progress' | 'Review & QA' | 'Completed';
-  priority: 'P0 Blocker' | 'P1 High' | 'P2 Normal';
-  points: number;
-  dueDate: string;
-}
-
-const LOCAL_STORAGE_KEY = 'zynocs_tasks_v6';
+export type { TaskItem };
 
 export const TasksApp: React.FC = () => {
-  const [tasks, setTasks] = useState<TaskItem[]>(() => {
-    const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {
-        console.error('Failed to parse saved tasks:', e);
-      }
-    }
-    return [];
-  });
+  const [tasks, setTasks] = useState<TaskItem[]>(() => tasksSync.readLocal());
+  const tasksRef = useRef<TaskItem[]>(tasks);
+  const [contacts, setContacts] = useState<ContactRecord[]>(() => readLocalContacts());
+  const contactsRef = useRef<ContactRecord[]>(contacts);
+  const [teamMembers, setTeamMembers] = useState<TeamMemberOption[]>([]);
 
+  const [contactFilterId, setContactFilterId] = useState<string>('ALL');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // Form state
+  const [newContactId, setNewContactId] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newAssignee, setNewAssignee] = useState('Mohammed Khaja Moinuddin');
@@ -51,13 +40,75 @@ export const TasksApp: React.FC = () => {
   const [newPoints, setNewPoints] = useState(5);
 
   useEffect(() => {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tasks));
+    tasksRef.current = tasks;
+    tasksSync.writeLocal(tasks, false);
   }, [tasks]);
+
+  useEffect(() => {
+    let mounted = true;
+    const syncTasks = () => {
+      const latest = tasksSync.readLocal();
+      setTasks((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(latest)) return prev;
+        tasksRef.current = latest;
+        return latest;
+      });
+    };
+    const syncContacts = () => {
+      const latest = readLocalContacts();
+      setContacts((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(latest)) return prev;
+        contactsRef.current = latest;
+        return latest;
+      });
+    };
+    const refresh = async () => {
+      const [mergedTasks, mergedContacts, members] = await Promise.all([
+        tasksSync.fetchAndMerge(tasksRef.current),
+        fetchAndMergeBackendContacts(contactsRef.current),
+        fetchAssignableTeamMembers()
+      ]);
+      if (!mounted) return;
+      if (mergedTasks) {
+        tasksRef.current = mergedTasks;
+        setTasks(mergedTasks);
+      }
+      if (mergedContacts) {
+        contactsRef.current = mergedContacts;
+        setContacts(mergedContacts);
+      }
+      setTeamMembers(members);
+    };
+
+    void refresh();
+    window.addEventListener(tasksSync.updatedEvent, syncTasks);
+    window.addEventListener(CONTACTS_UPDATED_EVENT, syncContacts);
+    window.addEventListener('focus', refresh);
+    return () => {
+      mounted = false;
+      window.removeEventListener(tasksSync.updatedEvent, syncTasks);
+      window.removeEventListener(CONTACTS_UPDATED_EVENT, syncContacts);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
 
   const columns: TaskItem['column'][] = ['Backlog', 'In Progress', 'Review & QA', 'Completed'];
 
   const handleMoveTask = (taskId: string, targetCol: TaskItem['column']) => {
-    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, column: targetCol } : t));
+    const next = tasksRef.current.map((t) => (t.id === taskId ? { ...t, column: targetCol } : t));
+    tasksRef.current = next;
+    setTasks(next);
+    tasksSync.writeLocal(next, true);
+    const updated = next.find((t) => t.id === taskId);
+    if (updated) void tasksSync.upsertBackend(updated);
+  };
+
+  const handleDeleteTask = (taskId: string) => {
+    const next = tasksRef.current.filter((t) => t.id !== taskId);
+    tasksRef.current = next;
+    setTasks(next);
+    tasksSync.writeLocal(next, true);
+    void tasksSync.deleteBackend(taskId);
   };
 
   const handleCreateTask = (e: React.FormEvent) => {
@@ -66,6 +117,7 @@ export const TasksApp: React.FC = () => {
 
     const newTask: TaskItem = {
       id: `task-${Date.now()}`,
+      contactId: newContactId || undefined,
       title: newTitle.trim(),
       description: newDesc.trim() || 'Internal sprint deliverable.',
       assignee: newAssignee,
@@ -75,7 +127,13 @@ export const TasksApp: React.FC = () => {
       dueDate: new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     };
 
-    setTasks(prev => [newTask, ...prev]);
+    const next = [newTask, ...tasksRef.current];
+    tasksRef.current = next;
+    setTasks(next);
+    tasksSync.writeLocal(next, true);
+    void tasksSync.upsertBackend(newTask);
+
+    setNewContactId('');
     setNewTitle('');
     setNewDesc('');
     setIsAddModalOpen(false);
@@ -83,10 +141,15 @@ export const TasksApp: React.FC = () => {
 
   const handleClearTasks = () => {
     if (window.confirm('Are you sure you want to clear all tasks?')) {
+      const ids = tasksRef.current.map((t) => t.id);
+      tasksRef.current = [];
       setTasks([]);
-      localStorage.removeItem(LOCAL_STORAGE_KEY);
+      tasksSync.writeLocal([], true);
+      ids.forEach((id) => void tasksSync.deleteBackend(id));
     }
   };
+
+  const filteredTasks = tasks.filter((t) => contactFilterId === 'ALL' || t.contactId === contactFilterId);
 
   const getPriorityStyle = (priority: TaskItem['priority']) => {
     switch (priority) {
@@ -117,7 +180,20 @@ export const TasksApp: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <select
+            value={contactFilterId}
+            onChange={(e) => setContactFilterId(e.target.value)}
+            className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 font-mono focus:outline-none focus:border-cyan-500"
+          >
+            <option value="ALL">All Contacts / Internal</option>
+            {contacts.map((c) => (
+              <option key={c.id} value={c.id}>
+                Contact: {c.name} ({c.company})
+              </option>
+            ))}
+          </select>
+
           {tasks.length > 0 && (
             <button
               onClick={handleClearTasks}
@@ -142,7 +218,7 @@ export const TasksApp: React.FC = () => {
       {/* Kanban Board Columns */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
         {columns.map((col) => {
-          const colTasks = tasks.filter(t => t.column === col);
+          const colTasks = filteredTasks.filter(t => t.column === col);
           const totalPoints = colTasks.reduce((acc, curr) => acc + curr.points, 0);
 
           return (
@@ -170,18 +246,39 @@ export const TasksApp: React.FC = () => {
                       key={task.id}
                       className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-slate-700 transition-all space-y-3 group"
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-mono border ${getPriorityStyle(task.priority)}`}>
                           {task.priority}
                         </span>
-                        <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950/50 px-2 py-0.5 rounded">
-                          {task.points} Pts
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950/50 px-2 py-0.5 rounded">
+                            {task.points} Pts
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTask(task.id)}
+                            className="p-1 rounded text-slate-600 hover:text-red-400 transition-colors cursor-pointer"
+                            title="Delete task"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
                       </div>
 
                       <h4 className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors leading-snug">
                         {task.title}
                       </h4>
+
+                      {(() => {
+                        const linked = task.contactId ? contacts.find((c) => c.id === task.contactId) : undefined;
+                        if (!linked) return null;
+                        return (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
+                            <UserCheck className="w-3 h-3" />
+                            <span>{linked.name}</span>
+                          </span>
+                        );
+                      })()}
 
                       <p className="text-[11px] text-slate-400 leading-relaxed line-clamp-2">
                         {task.description}
@@ -231,6 +328,25 @@ export const TasksApp: React.FC = () => {
             </div>
 
             <form onSubmit={handleCreateTask} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1 flex items-center gap-1.5">
+                  <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Linked Customer / Contact (Optional)</span>
+                </label>
+                <select
+                  value={newContactId}
+                  onChange={(e) => setNewContactId(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                >
+                  <option value="">Internal Team Task (Unlinked)</option>
+                  {contacts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} — {c.company}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">Task Title *</label>
                 <input
@@ -288,8 +404,18 @@ export const TasksApp: React.FC = () => {
                   onChange={(e) => setNewAssignee(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
                 >
-                  <option value="Mohammed Khaja Moinuddin">Mohammed Khaja Moinuddin (Chairperson)</option>
-                  <option value="Yousuf Mohammed Jaleel">Yousuf Mohammed Jaleel (CEO)</option>
+                  {teamMembers.length > 0 ? (
+                    teamMembers.map((m) => (
+                      <option key={m.id} value={m.name}>
+                        {m.name} ({m.role})
+                      </option>
+                    ))
+                  ) : (
+                    <>
+                      <option value="Mohammed Khaja Moinuddin">Mohammed Khaja Moinuddin (Co-Founder & Chairperson)</option>
+                      <option value="Yousuf Mohammed Jaleel">Yousuf Mohammed Jaleel (Co-Founder & CEO)</option>
+                    </>
+                  )}
                   <option value="Unassigned / Team">Unassigned / Engineering Team</option>
                 </select>
               </div>

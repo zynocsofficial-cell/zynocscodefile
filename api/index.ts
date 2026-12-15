@@ -7,6 +7,15 @@ import {
   processBotMessage,
   sendWhatsAppCloudReply
 } from './bot/engine.js';
+import {
+  backfillContactsForUnlinkedDeals,
+  deleteContactRecord,
+  ensureContactsSchema,
+  listContactsRecords,
+  resolveOrCreateContactForDeal,
+  upsertContactRecord
+} from './contactsStore.mjs';
+import { handleWorkspaceRoute } from './workspaceStore.mjs';
 
 const { Pool } = pg;
 
@@ -34,6 +43,7 @@ async function ensureCrmTable(pool: any) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS crm_deals (
       id VARCHAR(100) PRIMARY KEY,
+      contact_id VARCHAR(100),
       company VARCHAR(255) NOT NULL,
       title VARCHAR(500) NOT NULL,
       mobile_number VARCHAR(50),
@@ -49,6 +59,7 @@ async function ensureCrmTable(pool: any) {
     );
   `);
   await pool.query(`ALTER TABLE crm_deals ADD COLUMN IF NOT EXISTS mobile_number VARCHAR(50);`);
+  await ensureContactsSchema(pool);
   crmTableReady = true;
 }
 
@@ -130,10 +141,15 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       if (pool) {
         try {
           await ensureCrmTable(pool);
+          const resolvedContactId = await resolveOrCreateContactForDeal(pool, deal);
+          if (resolvedContactId !== undefined) {
+            deal.contactId = resolvedContactId === null ? undefined : resolvedContactId;
+          }
           await pool.query(`
-            INSERT INTO crm_deals (id, company, title, mobile_number, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            INSERT INTO crm_deals (id, contact_id, company, title, mobile_number, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             ON CONFLICT (id) DO UPDATE SET
+              contact_id = COALESCE(EXCLUDED.contact_id, crm_deals.contact_id),
               company = EXCLUDED.company,
               title = EXCLUDED.title,
               mobile_number = EXCLUDED.mobile_number,
@@ -147,6 +163,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
               is_hot = EXCLUDED.is_hot;
           `, [
             deal.id,
+            deal.contactId || null,
             deal.company || 'Inbound Enterprise Lead',
             deal.title || 'Architectural Scoping',
             deal.mobileNumber || null,
@@ -204,6 +221,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           const dbRes = await pool.query('SELECT * FROM crm_deals ORDER BY created_at DESC');
           deals = dbRes.rows.map((r: any) => ({
             id: r.id,
+            contactId: r.contact_id || undefined,
             company: r.company,
             title: r.title,
             mobileNumber: r.mobile_number || undefined,
@@ -224,6 +242,90 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       res.end(JSON.stringify({ success: true, deals }));
       return;
     }
+  }
+
+  // 3b. Master Contacts Directory (Customer Profile Hub)
+  if (pathname.includes('/contacts')) {
+    const pool = getCrmPool();
+
+    if (req.method === 'GET') {
+      let contacts: any[] = [];
+      if (pool) {
+        try {
+          await backfillContactsForUnlinkedDeals(pool);
+          contacts = await listContactsRecords(pool);
+        } catch (err) {
+          console.error('Contacts fetch DB error:', err);
+        }
+      }
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: true, contacts }));
+      return;
+    }
+
+    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
+      const body = await parseJsonBody(req);
+      if (Array.isArray(body?.contacts)) {
+        const savedList = [];
+        for (const item of body.contacts) {
+          if (item && (item.name || item.company)) {
+            savedList.push(await upsertContactRecord(pool, item));
+          }
+        }
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, contacts: savedList }));
+        return;
+      }
+
+      if (!body || (!body.name && !body.company)) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Contact name or company is required.' }));
+        return;
+      }
+
+      const contact = await upsertContactRecord(pool, body);
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: true, contact }));
+      return;
+    }
+
+    if (req.method === 'DELETE') {
+      let contactId = url.searchParams.get('id');
+      if (!contactId) {
+        const body = await parseJsonBody(req);
+        contactId = body?.id;
+      }
+      if (!contactId) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Contact id is required.' }));
+        return;
+      }
+
+      if (pool) {
+        await deleteContactRecord(pool, contactId);
+      }
+
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: true, id: contactId }));
+      return;
+    }
+  }
+
+  // 3c. Contact-Linked Workspace Routes (/api/accounts, /api/documents, /api/tasks, /api/contact-assignments)
+  if (
+    await handleWorkspaceRoute({
+      pathname,
+      url,
+      req,
+      res,
+      pool: getCrmPool(),
+      parseBody: parseJsonBody,
+      memoryStore: undefined
+    })
+  ) {
+    return;
   }
 
   // 4. Live System Architecture & Database Introspection (Serverless)

@@ -69,9 +69,26 @@ CREATE TABLE IF NOT EXISTS sponsor_campaigns (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 6. CRM Client Deal Pipeline (directors.zynocs.com & Contact Intake)
+-- 6. Master Contacts Directory (Central Customer Hub)
+CREATE TABLE IF NOT EXISTS contacts (
+    id VARCHAR(100) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    title VARCHAR(255) NOT NULL DEFAULT 'Client Stakeholder',
+    company VARCHAR(255) NOT NULL DEFAULT 'Enterprise',
+    email VARCHAR(255) DEFAULT '',
+    phone VARCHAR(80) DEFAULT '',
+    category VARCHAR(80) NOT NULL DEFAULT 'Client',
+    starred BOOLEAN DEFAULT FALSE,
+    source VARCHAR(80) DEFAULT 'manual',
+    notes TEXT DEFAULT '',
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 7. CRM Client Deal Pipeline (directors.zynocs.com & Contact Intake)
 CREATE TABLE IF NOT EXISTS crm_deals (
     id VARCHAR(100) PRIMARY KEY,
+    contact_id VARCHAR(100),
     company VARCHAR(255) NOT NULL,
     title VARCHAR(500) NOT NULL,
     mobile_number VARCHAR(50),
@@ -95,7 +112,7 @@ CREATE TABLE IF NOT EXISTS role_permissions (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 8. Unified Omnichannel AI Bot Sessions (Homepage Chatbot + WhatsApp Cloud API)
+-- 10. Unified Omnichannel AI Bot Sessions (Homepage Chatbot + WhatsApp Cloud API)
 CREATE TABLE IF NOT EXISTS bot_sessions (
     session_id VARCHAR(120) PRIMARY KEY,
     channel VARCHAR(30) NOT NULL DEFAULT 'web_chat',
@@ -104,6 +121,63 @@ CREATE TABLE IF NOT EXISTS bot_sessions (
     lead_forwarded BOOLEAN DEFAULT FALSE,
     lead_deal_id VARCHAR(100),
     updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 11. Corporate Accounts & Treasury Ledger (Connected to contacts.id)
+CREATE TABLE IF NOT EXISTS ledger_entries (
+    id VARCHAR(100) PRIMARY KEY,
+    contact_id VARCHAR(100),
+    ref VARCHAR(80) NOT NULL,
+    entity VARCHAR(255) NOT NULL,
+    type VARCHAR(20) NOT NULL DEFAULT 'Inflow',
+    category VARCHAR(120) NOT NULL DEFAULT 'Client Payment',
+    amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    status VARCHAR(50) NOT NULL DEFAULT 'Settled',
+    date VARCHAR(100) NOT NULL DEFAULT 'Today',
+    notes TEXT DEFAULT '',
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 12. Corporate Documents & Legal Vault (Connected to contacts.id)
+CREATE TABLE IF NOT EXISTS corporate_documents (
+    id VARCHAR(100) PRIMARY KEY,
+    contact_id VARCHAR(100),
+    title VARCHAR(500) NOT NULL,
+    category VARCHAR(100) NOT NULL DEFAULT 'Legal & NDAs',
+    reference_no VARCHAR(100) NOT NULL,
+    effective_date VARCHAR(100) NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'Executed',
+    confidentiality VARCHAR(80) NOT NULL DEFAULT 'Strictly Confidential',
+    signatories JSONB NOT NULL DEFAULT '[]'::jsonb,
+    summary TEXT DEFAULT '',
+    content TEXT DEFAULT '',
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 13. Delivery Tasks Kanban (Connected to contacts.id)
+CREATE TABLE IF NOT EXISTS tasks (
+    id VARCHAR(100) PRIMARY KEY,
+    contact_id VARCHAR(100),
+    title VARCHAR(500) NOT NULL,
+    description TEXT DEFAULT '',
+    assignee VARCHAR(255) NOT NULL DEFAULT 'Mohammed Khaja Moinuddin',
+    col_status VARCHAR(50) NOT NULL DEFAULT 'Backlog',
+    priority VARCHAR(50) NOT NULL DEFAULT 'P1 High',
+    points INT NOT NULL DEFAULT 5,
+    due_date VARCHAR(100) DEFAULT 'This Week',
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 14. Team Member Assignments per Contact (Connected to contacts.id & users)
+CREATE TABLE IF NOT EXISTS contact_assignments (
+    id VARCHAR(100) PRIMARY KEY,
+    contact_id VARCHAR(100) NOT NULL,
+    user_id VARCHAR(100) NOT NULL,
+    user_name VARCHAR(255) NOT NULL,
+    user_email VARCHAR(255) DEFAULT '',
+    role_label VARCHAR(120) NOT NULL DEFAULT 'Account Lead',
+    assigned_by VARCHAR(255) DEFAULT 'Director',
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- ==============================================================================

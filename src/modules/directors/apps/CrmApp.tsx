@@ -19,7 +19,8 @@ import {
   Calendar,
   Sparkles,
   XCircle,
-  Phone
+  Phone,
+  UserCheck
 } from 'lucide-react';
 import { auditLogService } from '@/services/auditLogService';
 import {
@@ -32,11 +33,21 @@ import {
   upsertDealToBackend,
   writeLocalDeals
 } from '@/services/crmSyncService';
+import {
+  CONTACTS_UPDATED_EVENT,
+  fetchAndMergeBackendContacts,
+  findMatchingLocalContact,
+  readLocalContacts,
+  type ContactRecord
+} from '@/services/contactsSyncService';
 
 export type StageId = 'lead' | 'qualified' | 'proposal' | 'negotiation' | 'won' | 'lost';
 
 export interface CrmDeal {
   id: string;
+  contactId?: string;
+  contactName?: string;
+  contactEmail?: string;
   company: string;
   title: string;
   mobileNumber?: string;
@@ -133,6 +144,8 @@ export const CrmApp: React.FC = () => {
     return saved.length > 0 ? saved : INITIAL_DEALS;
   });
   const dealsRef = useRef<CrmDeal[]>(deals);
+  const [contacts, setContacts] = useState<ContactRecord[]>(() => readLocalContacts());
+  const contactsRef = useRef<ContactRecord[]>(contacts);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAssignee, setSelectedAssignee] = useState<string>('all');
@@ -152,10 +165,12 @@ export const CrmApp: React.FC = () => {
   const [activeDeal, setActiveDeal] = useState<CrmDeal | null>(null);
   const [editAmount, setEditAmount] = useState('');
   const [editMobile, setEditMobile] = useState('');
+  const [editContactId, setEditContactId] = useState('');
   const [editSaved, setEditSaved] = useState(false);
 
   // Create deal modal state
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [newContactId, setNewContactId] = useState('');
   const [newCompany, setNewCompany] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [newMobileNumber, setNewMobileNumber] = useState('');
@@ -168,6 +183,15 @@ export const CrmApp: React.FC = () => {
     if (activeDeal) {
       setEditAmount(activeDeal.amount > 0 ? String(activeDeal.amount) : '');
       setEditMobile(activeDeal.mobileNumber || '');
+      const matched = findMatchingLocalContact(
+        {
+          contactId: activeDeal.contactId,
+          phone: activeDeal.mobileNumber,
+          company: activeDeal.company
+        },
+        contactsRef.current
+      );
+      setEditContactId(activeDeal.contactId || matched?.id || '');
       setEditSaved(false);
     }
   }, [activeDeal?.id]);
@@ -192,11 +216,27 @@ export const CrmApp: React.FC = () => {
       }
     };
 
+    const syncContacts = () => {
+      const latest = readLocalContacts();
+      setContacts((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(latest)) return prev;
+        contactsRef.current = latest;
+        return latest;
+      });
+    };
+
     const fetchBackendLeads = async () => {
-      const merged = await fetchAndMergeBackendDeals(dealsRef.current);
+      const [merged, mergedContacts] = await Promise.all([
+        fetchAndMergeBackendDeals(dealsRef.current),
+        fetchAndMergeBackendContacts(contactsRef.current)
+      ]);
       if (merged && isMounted) {
         dealsRef.current = merged;
         setDeals(merged);
+      }
+      if (mergedContacts && isMounted) {
+        contactsRef.current = mergedContacts;
+        setContacts(mergedContacts);
       }
     };
 
@@ -205,6 +245,7 @@ export const CrmApp: React.FC = () => {
 
     window.addEventListener('storage', handleSync);
     window.addEventListener(CRM_UPDATED_EVENT, handleSync);
+    window.addEventListener(CONTACTS_UPDATED_EVENT, syncContacts);
     window.addEventListener('focus', fetchBackendLeads);
 
     // Poll every 3 seconds while CrmApp is mounted to bridge Incognito and cross-subdomain windows
@@ -214,6 +255,7 @@ export const CrmApp: React.FC = () => {
       isMounted = false;
       window.removeEventListener('storage', handleSync);
       window.removeEventListener(CRM_UPDATED_EVENT, handleSync);
+      window.removeEventListener(CONTACTS_UPDATED_EVENT, syncContacts);
       window.removeEventListener('focus', fetchBackendLeads);
       clearInterval(pollId);
     };
@@ -337,11 +379,13 @@ export const CrmApp: React.FC = () => {
     const parsed = parseFloat(editAmount);
     const nextAmount = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
     const nextMobile = editMobile.trim() || undefined;
+    const nextContactId = editContactId.trim() || undefined;
 
     const updatedDeal: CrmDeal = {
       ...activeDeal,
       amount: nextAmount,
-      mobileNumber: nextMobile
+      mobileNumber: nextMobile,
+      contactId: nextContactId
     };
 
     const nextDeals = dealsRef.current.map((d) => (d.id === activeDeal.id ? updatedDeal : d));
@@ -392,8 +436,18 @@ export const CrmApp: React.FC = () => {
     const isMK = newAssignee === 'MK';
 
     const trimmedMobile = newMobileNumber.trim();
+    const chosenContact = newContactId
+      ? contactsRef.current.find((c) => c.id === newContactId)
+      : findMatchingLocalContact(
+          { phone: trimmedMobile, company: newCompany.trim() },
+          contactsRef.current
+        );
+
     const newDealItem: CrmDeal = {
       id: `deal-${Date.now()}`,
+      contactId: chosenContact?.id || (newContactId || undefined),
+      contactName: chosenContact?.name,
+      contactEmail: chosenContact?.email,
       company: newCompany.trim(),
       title: newTitle.trim(),
       mobileNumber: trimmedMobile || undefined,
@@ -431,6 +485,7 @@ export const CrmApp: React.FC = () => {
     });
 
     setCreateModalOpen(false);
+    setNewContactId('');
     setNewCompany('');
     setNewTitle('');
     setNewMobileNumber('');
@@ -734,6 +789,19 @@ export const CrmApp: React.FC = () => {
                         </div>
                       )}
 
+                      {(() => {
+                        const linkedContact = deal.contactId
+                          ? contacts.find((c) => c.id === deal.contactId)
+                          : undefined;
+                        if (!linkedContact) return null;
+                        return (
+                          <div className="flex items-center gap-1.5 text-[10px] font-mono text-cyan-300/90 mt-1 truncate">
+                            <UserCheck className="w-3 h-3 text-cyan-400 shrink-0" />
+                            <span className="truncate">Contact: {linkedContact.name}</span>
+                          </div>
+                        );
+                      })()}
+
                       {/* Progress Bar */}
                       <div className="w-full h-1 bg-[#1a2536] rounded-full overflow-hidden my-2">
                         <div
@@ -911,6 +979,24 @@ export const CrmApp: React.FC = () => {
                   <span className="text-slate-500 block text-[10px]">Target Date</span>
                   <span className="text-xs sm:text-sm font-bold text-slate-200 block mt-0.5">{activeDeal.date}</span>
                 </div>
+                <div className="sm:col-span-2 pt-1 border-t border-[#182334]">
+                  <label className="text-slate-400 block text-[10px] uppercase tracking-wider mb-1 font-bold flex items-center gap-1.5">
+                    <UserCheck className="w-3 h-3 text-cyan-400" />
+                    <span>Linked Contact Profile</span>
+                  </label>
+                  <select
+                    value={editContactId}
+                    onChange={(e) => setEditContactId(e.target.value)}
+                    className="w-full bg-[#090f1a] border border-[#1f2d40] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#14b8a6]"
+                  >
+                    <option value="">Auto-create / match contact on save</option>
+                    {contacts.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} — {c.company} {c.phone ? `(${c.phone})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2">
@@ -984,6 +1070,35 @@ export const CrmApp: React.FC = () => {
 
             {/* Inputs */}
             <div className="space-y-3.5 sm:space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
+                  <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Link Customer Contact</span>
+                </label>
+                <select
+                  value={newContactId}
+                  onChange={(e) => {
+                    const selectedId = e.target.value;
+                    setNewContactId(selectedId);
+                    const found = contacts.find((c) => c.id === selectedId);
+                    if (found) {
+                      if (!newCompany.trim()) setNewCompany(found.company || found.name);
+                      if (!newMobileNumber.trim() && found.phone && found.phone !== 'Intake via Web Form') {
+                        setNewMobileNumber(found.phone);
+                      }
+                    }
+                  }}
+                  className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl px-3.5 py-2.5 text-sm sm:text-xs text-white font-mono focus:outline-none focus:border-[#14b8a6]"
+                >
+                  <option value="">Auto-create / match contact from details below</option>
+                  {contacts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} — {c.company} {c.phone ? `(${c.phone})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Client / Company Name <span className="text-teal-400">*</span>

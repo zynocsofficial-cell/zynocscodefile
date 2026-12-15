@@ -1,54 +1,38 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  DollarSign, 
-  TrendingUp, 
-  CreditCard, 
-  ArrowDownLeft, 
-  ArrowUpRight, 
-  Clock, 
-  Building2, 
-  CheckCircle2, 
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
   Download,
-  Calendar,
-  ShieldCheck,
   Receipt,
   Plus,
   Trash2,
-  X
+  X,
+  UserCheck
 } from 'lucide-react';
 import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import { auditLogService } from '@/services/auditLogService';
+import {
+  CONTACTS_UPDATED_EVENT,
+  fetchAndMergeBackendContacts,
+  readLocalContacts,
+  type ContactRecord
+} from '@/services/contactsSyncService';
+import { accountsSync, type LedgerEntry } from '@/services/workspaceSyncService';
 
-export interface LedgerEntry {
-  id: string;
-  ref: string;
-  entity: string;
-  type: 'Inflow' | 'Outflow';
-  category: string;
-  amount: number;
-  status: 'Settled' | 'Scheduled' | 'Pending Wire';
-  date: string;
-}
-
-const LOCAL_STORAGE_KEY = 'zynocs_accounts_ledger_v6';
+export type { LedgerEntry };
 
 export const AccountsApp: React.FC = () => {
-  const [ledger, setLedger] = useState<LedgerEntry[]>(() => {
-    const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {
-        console.error('Failed to parse saved ledger:', e);
-      }
-    }
-    return [];
-  });
+  const [ledger, setLedger] = useState<LedgerEntry[]>(() => accountsSync.readLocal());
+  const ledgerRef = useRef<LedgerEntry[]>(ledger);
+  const [contacts, setContacts] = useState<ContactRecord[]>(() => readLocalContacts());
+  const contactsRef = useRef<ContactRecord[]>(contacts);
 
   const [activeFilter, setActiveFilter] = useState<'All' | 'Inflow' | 'Outflow'>('All');
+  const [contactFilterId, setContactFilterId] = useState<string>('ALL');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // Form state
+  const [contactId, setContactId] = useState('');
   const [entity, setEntity] = useState('');
   const [ref, setRef] = useState('');
   const [type, setType] = useState<'Inflow' | 'Outflow'>('Inflow');
@@ -58,8 +42,55 @@ export const AccountsApp: React.FC = () => {
   const [date, setDate] = useState(() => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }));
 
   useEffect(() => {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(ledger));
+    ledgerRef.current = ledger;
+    accountsSync.writeLocal(ledger, false);
   }, [ledger]);
+
+  useEffect(() => {
+    let mounted = true;
+    const syncLedger = () => {
+      const latest = accountsSync.readLocal();
+      setLedger((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(latest)) return prev;
+        ledgerRef.current = latest;
+        return latest;
+      });
+    };
+    const syncContacts = () => {
+      const latest = readLocalContacts();
+      setContacts((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(latest)) return prev;
+        contactsRef.current = latest;
+        return latest;
+      });
+    };
+    const refresh = async () => {
+      const [mergedLedger, mergedContacts] = await Promise.all([
+        accountsSync.fetchAndMerge(ledgerRef.current),
+        fetchAndMergeBackendContacts(contactsRef.current)
+      ]);
+      if (!mounted) return;
+      if (mergedLedger) {
+        ledgerRef.current = mergedLedger;
+        setLedger(mergedLedger);
+      }
+      if (mergedContacts) {
+        contactsRef.current = mergedContacts;
+        setContacts(mergedContacts);
+      }
+    };
+
+    void refresh();
+    window.addEventListener(accountsSync.updatedEvent, syncLedger);
+    window.addEventListener(CONTACTS_UPDATED_EVENT, syncContacts);
+    window.addEventListener('focus', refresh);
+    return () => {
+      mounted = false;
+      window.removeEventListener(accountsSync.updatedEvent, syncLedger);
+      window.removeEventListener(CONTACTS_UPDATED_EVENT, syncContacts);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
 
   const handleAddTransaction = (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,6 +98,7 @@ export const AccountsApp: React.FC = () => {
 
     const newEntry: LedgerEntry = {
       id: `l-${Date.now()}`,
+      contactId: contactId || undefined,
       ref: ref.trim() || `TX-${Math.floor(1000 + Math.random() * 9000)}`,
       entity: entity.trim(),
       type,
@@ -76,7 +108,11 @@ export const AccountsApp: React.FC = () => {
       date: date.trim() || 'Today'
     };
 
-    setLedger(prev => [newEntry, ...prev]);
+    const next = [newEntry, ...ledgerRef.current];
+    ledgerRef.current = next;
+    setLedger(next);
+    accountsSync.writeLocal(next, true);
+    void accountsSync.upsertBackend(newEntry);
 
     auditLogService.logAction({
       actor: {
@@ -90,11 +126,12 @@ export const AccountsApp: React.FC = () => {
       action: type === 'Inflow' ? 'INFLOW_RECORDED' : 'OUTFLOW_RECORDED',
       entity: `LedgerEntry #${newEntry.ref}`,
       summary: `Recorded ${type.toLowerCase()} of $${newEntry.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })} for '${newEntry.entity}' (${newEntry.category})`,
-      details: { amount: newEntry.amount, type, status },
+      details: { amount: newEntry.amount, type, status, ...(newEntry.contactId ? { contactId: newEntry.contactId } : {}) },
       node: 'work.zynocs.com',
       severity: type === 'Inflow' ? 'SUCCESS' : 'INFO'
     });
 
+    setContactId('');
     setEntity('');
     setRef('');
     setCategory('');
@@ -102,17 +139,33 @@ export const AccountsApp: React.FC = () => {
     setIsAddModalOpen(false);
   };
 
+  const handleDeleteEntry = (id: string) => {
+    const next = ledgerRef.current.filter((l) => l.id !== id);
+    ledgerRef.current = next;
+    setLedger(next);
+    accountsSync.writeLocal(next, true);
+    void accountsSync.deleteBackend(id);
+  };
+
   const handleClearLedger = () => {
     if (window.confirm('Are you sure you want to clear all ledger transactions?')) {
+      const ids = ledgerRef.current.map((l) => l.id);
+      ledgerRef.current = [];
       setLedger([]);
-      localStorage.removeItem(LOCAL_STORAGE_KEY);
+      accountsSync.writeLocal([], true);
+      ids.forEach((id) => void accountsSync.deleteBackend(id));
     }
   };
 
-  const filtered = ledger.filter(l => activeFilter === 'All' || l.type === activeFilter);
+  const filtered = ledger.filter((l) => {
+    const matchesType = activeFilter === 'All' || l.type === activeFilter;
+    const matchesContact = contactFilterId === 'ALL' || l.contactId === contactFilterId;
+    return matchesType && matchesContact;
+  });
 
-  const totalInflow = ledger.filter(l => l.type === 'Inflow').reduce((acc, curr) => acc + curr.amount, 0);
-  const totalOutflow = ledger.filter(l => l.type === 'Outflow').reduce((acc, curr) => acc + curr.amount, 0);
+  const scopedForTotals = contactFilterId === 'ALL' ? ledger : ledger.filter((l) => l.contactId === contactFilterId);
+  const totalInflow = scopedForTotals.filter((l) => l.type === 'Inflow').reduce((acc, curr) => acc + curr.amount, 0);
+  const totalOutflow = scopedForTotals.filter((l) => l.type === 'Outflow').reduce((acc, curr) => acc + curr.amount, 0);
   const netReserves = totalInflow - totalOutflow;
 
   return (
@@ -193,22 +246,37 @@ export const AccountsApp: React.FC = () => {
         </SpotlightCard>
       </div>
 
-      {/* Filter Tabs */}
+      {/* Filter Tabs & Contact Filter */}
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
-          {(['All', 'Inflow', 'Outflow'] as const).map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveFilter(tab)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeFilter === tab
-                  ? 'bg-slate-800 text-white border border-slate-700'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              {tab === 'All' ? 'All Transactions' : tab === 'Inflow' ? 'Receivables (Inflow)' : 'Payables (Outflow)'}
-            </button>
-          ))}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+            {(['All', 'Inflow', 'Outflow'] as const).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveFilter(tab)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  activeFilter === tab
+                    ? 'bg-slate-800 text-white border border-slate-700'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {tab === 'All' ? 'All Transactions' : tab === 'Inflow' ? 'Receivables (Inflow)' : 'Payables (Outflow)'}
+              </button>
+            ))}
+          </div>
+
+          <select
+            value={contactFilterId}
+            onChange={(e) => setContactFilterId(e.target.value)}
+            className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 font-mono focus:outline-none focus:border-cyan-500"
+          >
+            <option value="ALL">All Contacts / General</option>
+            {contacts.map((c) => (
+              <option key={c.id} value={c.id}>
+                Contact: {c.name} ({c.company})
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="text-xs font-mono text-slate-400 flex items-center gap-3">
@@ -237,6 +305,7 @@ export const AccountsApp: React.FC = () => {
         <div className="space-y-3">
           {filtered.map((item) => {
             const isInflow = item.type === 'Inflow';
+            const linkedContact = item.contactId ? contacts.find((c) => c.id === item.contactId) : undefined;
             return (
               <div
                 key={item.id}
@@ -250,9 +319,15 @@ export const AccountsApp: React.FC = () => {
                   </div>
 
                   <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-bold text-white">{item.entity}</span>
                       <span className="font-mono text-[10px] text-slate-500">{item.ref}</span>
+                      {linkedContact && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 inline-flex items-center gap-1">
+                          <UserCheck className="w-3 h-3" />
+                          <span>{linkedContact.name}</span>
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-slate-400 font-mono">
                       {item.category} • Date: {item.date}
@@ -260,7 +335,7 @@ export const AccountsApp: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4 self-start md:self-auto shrink-0">
+                <div className="flex items-center gap-3 self-start md:self-auto shrink-0">
                   <span className={`px-2.5 py-1 rounded-full text-[10px] font-mono border ${
                     item.status === 'Settled'
                       ? 'bg-emerald-950/50 text-emerald-400 border-emerald-500/30'
@@ -272,6 +347,15 @@ export const AccountsApp: React.FC = () => {
                   <span className={`text-base font-bold font-mono ${isInflow ? 'text-emerald-400' : 'text-red-400'}`}>
                     {isInflow ? '+' : '-'}${item.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </span>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteEntry(item.id)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-950/30 transition-colors cursor-pointer"
+                    title="Delete entry"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             );
@@ -297,6 +381,32 @@ export const AccountsApp: React.FC = () => {
             </div>
 
             <form onSubmit={handleAddTransaction} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1 flex items-center gap-1.5">
+                  <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Linked Customer / Contact (Optional)</span>
+                </label>
+                <select
+                  value={contactId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setContactId(id);
+                    const found = contacts.find((c) => c.id === id);
+                    if (found && !entity.trim()) {
+                      setEntity(found.company || found.name);
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                >
+                  <option value="">General Company Treasury (Unlinked)</option>
+                  {contacts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} — {c.company}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1">Entity / Client / Vendor</label>
                 <input

@@ -8,6 +8,9 @@ export type SyncStageId = 'lead' | 'qualified' | 'proposal' | 'negotiation' | 'w
 
 export interface SyncableDeal {
   id: string;
+  contactId?: string;
+  contactName?: string;
+  contactEmail?: string;
   company: string;
   title: string;
   mobileNumber?: string;
@@ -85,8 +88,18 @@ export async function upsertDealToBackend<T extends SyncableDeal>(deal: T): Prom
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(deal),
     });
-    if (res.ok && pendingMutations.get(deal.id)?.version === version) {
-      pendingMutations.delete(deal.id);
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      if (pendingMutations.get(deal.id)?.version === version) {
+        pendingMutations.delete(deal.id);
+      }
+      if (data?.deal?.contactId && data.deal.contactId !== deal.contactId) {
+        const current = readLocalDeals<T>();
+        const updated = current.map((d) =>
+          d.id === deal.id ? { ...d, contactId: data.deal.contactId } : d
+        );
+        writeLocalDeals(updated, true);
+      }
     }
   } catch (err) {
     console.warn('Backend CRM upsert failed (kept locally):', err);

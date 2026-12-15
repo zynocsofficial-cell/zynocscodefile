@@ -5,6 +5,10 @@ import {
   type ExtractedLeadData,
   runGuidedAssistant
 } from './guidedEngine.mjs';
+import {
+  ensureContactsSchema,
+  resolveOrCreateContactForDeal
+} from '../contactsStore.mjs';
 
 export type { BotMessage, ExtractedLeadData };
 
@@ -100,6 +104,7 @@ async function ensureBotTables(pool: any): Promise<void> {
       );
     `);
     await pool.query(`ALTER TABLE crm_deals ADD COLUMN IF NOT EXISTS mobile_number VARCHAR(50);`);
+    await ensureContactsSchema(pool);
     botTableReady = true;
   } catch {
     // Graceful memory fallback
@@ -411,11 +416,19 @@ export async function processBotMessage(params: {
         ? session.leadData.contact
         : undefined);
 
+    const detectedEmail =
+      session.leadData.contact && session.leadData.contact.includes('@')
+        ? session.leadData.contact
+        : undefined;
+
     createdDeal = {
       id: dealId,
       company: companyName,
       title: `[${channelLabel}] ${serviceLabel}: ${problemText}`,
       mobileNumber: detectedMobile,
+      contactName: session.leadData.name || companyName,
+      contactEmail: detectedEmail,
+      source: channel === 'whatsapp' ? 'whatsapp' : 'web_chat',
       amount: 0,
       stage: 'lead',
       probability: 10,
@@ -429,14 +442,19 @@ export async function processBotMessage(params: {
     if (pool) {
       try {
         await ensureBotTables(pool);
+        const resolvedContactId = await resolveOrCreateContactForDeal(pool, createdDeal);
+        if (resolvedContactId) {
+          createdDeal.contactId = resolvedContactId;
+        }
         await pool.query(
           `
-          INSERT INTO crm_deals (id, company, title, mobile_number, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          INSERT INTO crm_deals (id, contact_id, company, title, mobile_number, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
           ON CONFLICT (id) DO NOTHING;
         `,
           [
             createdDeal.id,
+            createdDeal.contactId || null,
             createdDeal.company,
             createdDeal.title,
             createdDeal.mobileNumber || null,

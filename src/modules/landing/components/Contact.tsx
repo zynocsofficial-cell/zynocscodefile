@@ -30,6 +30,14 @@ import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
 import { Section, SubdomainId } from '@/types';
 import { auditLogService } from '@/services/auditLogService';
 import { readLocalDeals, upsertDealToBackend, writeLocalDeals } from '@/services/crmSyncService';
+import {
+  findMatchingLocalContact,
+  readLocalContacts,
+  upsertContactToBackend,
+  writeLocalContacts,
+  type ContactRecord
+} from '@/services/contactsSyncService';
+import { documentsSync, type CorporateDocument } from '@/services/workspaceSyncService';
 import type { CrmDeal } from '../../directors/apps/CrmApp';
 
 interface ContactProps {
@@ -86,10 +94,55 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
       const dealTitle = `${selectedService}: ${summaryExcerpt}`;
 
       const cleanWhatsapp = whatsapp.trim();
+      const cleanName = name.trim() || 'Inbound Prospect';
+      const cleanEmail = email.trim();
 
-      // 1. Create Inbound Lead for CRM Pipeline
+      // 1. Match existing Contact or create a unified Client Contact profile
+      const existingContacts = readLocalContacts();
+      const matchedContact = findMatchingLocalContact(
+        { email: cleanEmail, phone: cleanWhatsapp, company: dealCompany },
+        existingContacts
+      );
+
+      let resolvedContact: ContactRecord;
+      if (matchedContact) {
+        resolvedContact = {
+          ...matchedContact,
+          name: matchedContact.name || cleanName,
+          company: matchedContact.company || dealCompany,
+          email: matchedContact.email || cleanEmail,
+          phone:
+            cleanWhatsapp && (!matchedContact.phone || matchedContact.phone === 'Intake via Web Form')
+              ? cleanWhatsapp
+              : matchedContact.phone,
+          starred: true
+        };
+        writeLocalContacts(
+          existingContacts.map((c) => (c.id === resolvedContact.id ? resolvedContact : c)),
+          true
+        );
+      } else {
+        resolvedContact = {
+          id: `c-${Date.now()}`,
+          name: cleanName,
+          title: 'Enterprise Client Stakeholder',
+          company: dealCompany,
+          email: cleanEmail,
+          phone: cleanWhatsapp || 'Intake via Web Form',
+          category: 'Client',
+          starred: true,
+          source: 'web_form'
+        };
+        writeLocalContacts([resolvedContact, ...existingContacts], true);
+      }
+      void upsertContactToBackend(resolvedContact);
+
+      // 2. Create Inbound Lead linked to the Contact profile for CRM Pipeline
       const newDeal: CrmDeal = {
         id: `lead-${Date.now()}`,
+        contactId: resolvedContact.id,
+        contactName: cleanName,
+        contactEmail: cleanEmail,
         company: dealCompany,
         title: dealTitle,
         mobileNumber: cleanWhatsapp || undefined,
@@ -109,20 +162,25 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
       writeLocalDeals(updatedDeals, true);
       void upsertDealToBackend(newDeal);
 
-      // 2. Ingest into Corporate Contacts Directory
-      const existingContactsStr = localStorage.getItem('zynocs_contacts_v4');
-      const existingContacts = existingContactsStr ? JSON.parse(existingContactsStr) : [];
-      const newContact = {
-        id: `contact-${Date.now()}`,
-        name: name.trim() || 'Inbound Prospect',
-        title: 'Enterprise Client Stakeholder',
-        company: dealCompany,
-        email: email.trim(),
-        phone: cleanWhatsapp || 'Intake via Web Form',
-        category: 'Client',
-        starred: true
-      };
-      localStorage.setItem('zynocs_contacts_v4', JSON.stringify([newContact, ...existingContacts]));
+      // If Mutual NDA requested, pre-create a draft Legal & NDA record linked to this Contact
+      if (ndaRequested) {
+        const ndaDoc: CorporateDocument = {
+          id: `doc-nda-${Date.now()}`,
+          contactId: resolvedContact.id,
+          title: `Mutual NDA — ${dealCompany}`,
+          category: 'Legal & NDAs',
+          referenceNo: `ZYN-NDA-${Math.floor(1000 + Math.random() * 9000)}`,
+          effectiveDate: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+          status: 'In Review',
+          confidentiality: 'Strictly Confidential',
+          signatories: [cleanName, 'Mohammed Khaja Moinuddin'],
+          summary: `Mutual Non-Disclosure Agreement requested via intake form for ${selectedService} (${dealCompany}).`,
+          content: `MUTUAL NON-DISCLOSURE AGREEMENT (PENDING EXECUTION)\nPARTIES: Zynocs Enterprise & ${dealCompany} (${cleanName})\nSCOPE: ${selectedService}\nSUMMARY: ${cleanMessage || 'Architectural scoping & feasibility evaluation.'}`
+        };
+        const existingDocs = documentsSync.readLocal();
+        documentsSync.writeLocal([ndaDoc, ...existingDocs], true);
+        void documentsSync.upsertBackend(ndaDoc);
+      }
 
       // 3. Record in Cryptographic Audit Log & WAL
       auditLogService.logAction({
