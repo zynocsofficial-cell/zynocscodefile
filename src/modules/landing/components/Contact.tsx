@@ -43,6 +43,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
   const [selectedService, setSelectedService] = useState('Web Architecture');
   const [message, setMessage] = useState('');
   const [ndaRequested, setNdaRequested] = useState(true);
@@ -84,12 +85,15 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
       const summaryExcerpt = cleanMessage ? (cleanMessage.length > 50 ? `${cleanMessage.slice(0, 48)}...` : cleanMessage) : 'Enterprise Architecture Scoping';
       const dealTitle = `${selectedService}: ${summaryExcerpt}`;
 
+      const cleanWhatsapp = whatsapp.trim();
+
       // 1. Create Inbound Lead for CRM Pipeline
       const newDeal: CrmDeal = {
         id: `lead-${Date.now()}`,
         company: dealCompany,
         title: dealTitle,
-        amount: 25.0, // Default $25,000 architecture engagement baseline
+        mobileNumber: cleanWhatsapp || undefined,
+        amount: 0, // Valuation is set inside CRM by managing staff
         stage: 'lead',
         probability: 10,
         date: 'Today',
@@ -114,7 +118,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
         title: 'Enterprise Client Stakeholder',
         company: dealCompany,
         email: email.trim(),
-        phone: 'Intake via Web Form',
+        phone: cleanWhatsapp || 'Intake via Web Form',
         category: 'Client',
         starred: true
       };
@@ -132,11 +136,12 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
         category: 'CRM_PIPELINE',
         action: 'DEAL_CREATED',
         entity: `CrmDeal #${dealCompany}`,
-        summary: `Inbound Project Intake from ${name.trim()} (${dealCompany}) for '${selectedService}' ($25,000 pipeline value in Lead stage)`,
+        summary: `Inbound Project Intake from ${name.trim()} (${dealCompany}) for '${selectedService}' in Lead stage (pending CRM valuation)`,
         details: {
           service: selectedService,
           ndaRequested,
           email: email.trim(),
+          ...(cleanWhatsapp ? { whatsapp: cleanWhatsapp } : {}),
           message: cleanMessage,
           stage: 'lead',
           assignedTo: 'Mohammed Khaja Moinuddin (MK)'
@@ -161,6 +166,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
     setName('');
     setEmail('');
     setCompany('');
+    setWhatsapp('');
     setMessage('');
     setFormState('idle');
   };
@@ -501,7 +507,7 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
                   </div>
 
                   {/* 2. Client Credentials */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
                     <div>
                       <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
                         Your Name *
@@ -540,6 +546,21 @@ export const Contact: React.FC<ContactProps> = ({ onNavigate }) => {
                         onChange={(e) => setCompany(e.target.value)}
                         placeholder="Apex Global Technologies"
                         className="w-full bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-all"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                        <WhatsAppIcon className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span>WhatsApp Number</span>
+                        <span className="text-[10px] text-slate-500 font-normal normal-case">(Optional)</span>
+                      </label>
+                      <input
+                        type="tel"
+                        value={whatsapp}
+                        onChange={(e) => setWhatsapp(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        className="w-full bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all font-mono"
                       />
                     </div>
                   </div>

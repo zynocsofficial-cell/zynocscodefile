@@ -39,21 +39,21 @@ export interface PositionPreset {
 }
 
 export const ALL_WORKSPACE_APPS: Array<{ id: WorkspaceAppId; label: string; group: 'Core' | 'Engineering' | 'Operations' | 'Governance' }> = [
-  { id: 'dashboard', label: 'Executive Dashboard', group: 'Core' },
-  { id: 'crm', label: 'CRM & Client Pipeline', group: 'Core' },
-  { id: 'tasks', label: 'Tasks & Sprint Kanban', group: 'Engineering' },
-  { id: 'code_repos', label: 'Code Repos & CI/CD', group: 'Engineering' },
-  { id: 'architecture', label: 'Architecture & Designs', group: 'Engineering' },
+  { id: 'dashboard', label: 'Dashboard', group: 'Core' },
+  { id: 'crm', label: 'CRM', group: 'Core' },
+  { id: 'tasks', label: 'Tasks', group: 'Engineering' },
+  { id: 'code_repos', label: 'Code Repositories', group: 'Engineering' },
+  { id: 'architecture', label: 'System Architecture & Design', group: 'Engineering' },
   { id: 'documents', label: 'Documents Vault', group: 'Operations' },
   { id: 'meetings', label: 'Meetings & Calendar', group: 'Operations' },
-  { id: 'helpdesk', label: 'Help Desk & Escalations', group: 'Operations' },
-  { id: 'contacts', label: 'Contacts Directory', group: 'Operations' },
-  { id: 'accounts', label: 'Accounts & Treasury', group: 'Governance' },
+  { id: 'helpdesk', label: 'Help Desk', group: 'Operations' },
+  { id: 'contacts', label: 'Contacts', group: 'Operations' },
+  { id: 'accounts', label: 'Accounts', group: 'Governance' },
   { id: 'employees', label: 'Employees Directory', group: 'Governance' },
   { id: 'freelancers', label: 'Freelancers Network', group: 'Governance' },
-  { id: 'access_control', label: 'Access Control (IAM)', group: 'Governance' },
-  { id: 'roles_preview', label: 'Role Previewer', group: 'Governance' },
-  { id: 'logs', label: 'Activity Log (Audit)', group: 'Governance' },
+  { id: 'access_control', label: 'Access Control & IAM Security', group: 'Governance' },
+  { id: 'roles_preview', label: 'Roles & Position Preview', group: 'Governance' },
+  { id: 'logs', label: 'Activity Logs', group: 'Governance' },
   { id: 'links', label: 'Important Links', group: 'Operations' },
   { id: 'profile', label: 'Profile & Settings', group: 'Core' }
 ];

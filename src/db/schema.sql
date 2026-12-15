@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS crm_deals (
     company VARCHAR(255) NOT NULL,
     title VARCHAR(500) NOT NULL,
     mobile_number VARCHAR(50),
-    amount NUMERIC(10, 2) NOT NULL DEFAULT 25.0,
+    amount NUMERIC(10, 2) NOT NULL DEFAULT 0,
     stage VARCHAR(50) NOT NULL DEFAULT 'lead',
     probability INT NOT NULL DEFAULT 10,
     date VARCHAR(100) NOT NULL DEFAULT 'Today',

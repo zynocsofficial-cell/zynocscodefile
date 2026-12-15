@@ -106,18 +106,18 @@ export const RoleDashboard: React.FC<RoleDashboardProps> = ({
   );
 
   const WORKSPACE_APP_LABELS: Record<string, string> = {
-    tasks: 'Tasks & Kanban',
-    code_repos: 'Code Repos & CI/CD',
-    architecture: 'Architecture & Designs',
+    tasks: 'Tasks',
+    code_repos: 'Code Repositories',
+    architecture: 'System Architecture & Design',
     documents: 'Documents Vault',
     meetings: 'Meetings & Calendar',
     helpdesk: 'Help Desk',
-    accounts: 'Accounts & Finance',
-    employees: 'Workforce Directory',
+    accounts: 'Accounts',
+    employees: 'Employees Directory',
     freelancers: 'Freelancers Pool',
     contacts: 'Contacts',
     links: 'Important Links',
-    crm: 'CRM Pipeline'
+    crm: 'CRM'
   };
 
   useEffect(() => {

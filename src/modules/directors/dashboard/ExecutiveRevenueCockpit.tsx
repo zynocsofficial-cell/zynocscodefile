@@ -35,6 +35,7 @@ import {
 import { auditLogService } from '@/services/auditLogService';
 import {
   fetchAndMergeBackendDeals,
+  formatDealUsd,
   upsertDealToBackend,
   writeLocalDeals
 } from '@/services/crmSyncService';
@@ -45,7 +46,7 @@ export interface CrmDeal {
   id: string;
   company: string;
   title: string;
-  amount: number; // in thousands (e.g. 52.6 = $52.6k)
+  amount: number; // exact USD dollars (e.g. 999 or 25000)
   stage: StageId;
   probability: number;
   date: string;
@@ -102,7 +103,7 @@ interface ExecutiveRevenueCockpitProps {
 const STORAGE_CRM_KEY = 'zynocs_crm_pipeline_v6';
 const STORAGE_MEETINGS_KEY = 'zynocs_board_meetings_v8';
 const STORAGE_EMPLOYEES_KEY = 'zynocs_employees_v1';
-const STORAGE_GOALS_KEY = 'zynocs_cockpit_goals_v3';
+const STORAGE_GOALS_KEY = 'zynocs_cockpit_goals_v4';
 
 // Default corporate officers if employees registry is not yet loaded
 const DEFAULT_OFFICERS: EmployeeProfile[] = [
@@ -132,7 +133,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
       const saved = localStorage.getItem(STORAGE_GOALS_KEY);
       if (saved) return JSON.parse(saved);
     } catch (_) {}
-    return { quarterlyGoal: 200.0, monthlyGoal: 70.0 };
+    return { quarterlyGoal: 200000, monthlyGoal: 70000 };
   });
 
   // 2. Real CRM Deals State (Synchronized with CrmApp)
@@ -261,7 +262,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
 
   const currentGoalTarget = goalMode === 'quarterly' ? goals.quarterlyGoal : goals.monthlyGoal;
   const currentWonAmount = goalMode === 'quarterly' ? activeWonTotal : activeWonMonthly;
-  const currentRemaining = Math.max(0, currentGoalTarget - currentWonAmount).toFixed(1);
+  const currentRemaining = Math.max(0, currentGoalTarget - currentWonAmount);
   const currentGoalPercent = currentGoalTarget > 0 ? Math.min(100, Math.round((currentWonAmount / currentGoalTarget) * 100)) : 0;
 
   // Pipeline calculations
@@ -297,7 +298,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
   const dealsWonCount = wonDeals.length;
   const totalDecided = dealsWonCount + lostDeals.length;
   const winRate = totalDecided > 0 ? Math.round((dealsWonCount / totalDecided) * 100) : (dealsWonCount > 0 ? 100 : 0);
-  const avgDealSize = dealsWonCount > 0 ? (activeWonTotal / dealsWonCount).toFixed(1) : '0.0';
+  const avgDealSize = dealsWonCount > 0 ? activeWonTotal / dealsWonCount : 0;
 
   // 6. Modals State
   const [isEditGoalOpen, setIsEditGoalOpen] = useState(false);
@@ -316,7 +317,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
   // New Deal Form State
   const [dealCompany, setDealCompany] = useState('');
   const [dealTitle, setDealTitle] = useState('');
-  const [dealAmount, setDealAmount] = useState('25.0');
+  const [dealAmount, setDealAmount] = useState('');
   const [dealStage, setDealStage] = useState<StageId>('lead');
   const [dealCloseDays, setDealCloseDays] = useState('14');
   const [dealAssignee, setDealAssignee] = useState(user.name);
@@ -448,8 +449,8 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
   // Real Team Quota: Officers & Employees performance from real deals
   const quotaTeamList = useMemo(() => {
     const targetPerMember = goals.quarterlyGoal > 0 
-      ? Math.round((goals.quarterlyGoal / Math.max(1, employees.length)) * 10) / 10
-      : 50.0;
+      ? Math.round(goals.quarterlyGoal / Math.max(1, employees.length))
+      : 50000;
 
     const colors = [
       'bg-teal-900/60 text-teal-300 border border-teal-600/40',
@@ -504,8 +505,8 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
   // Handler: Save Director Goal Configuration
   const handleSaveGoals = (e: React.FormEvent) => {
     e.preventDefault();
-    const q = parseFloat(editQuarterlyGoal) || 200.0;
-    const m = parseFloat(editMonthlyGoal) || 70.0;
+    const q = parseFloat(editQuarterlyGoal) || 200000;
+    const m = parseFloat(editMonthlyGoal) || 70000;
     const updatedGoals = { quarterlyGoal: q, monthlyGoal: m };
     setGoals(updatedGoals);
     try {
@@ -523,7 +524,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
       category: 'BOARD_GOVERNANCE',
       action: 'REVENUE_GOAL_CONFIGURED',
       entity: 'Enterprise Boardroom Telemetry',
-      summary: `Updated corporate revenue goals: Quarterly $${q}k, Monthly $${m}k.`,
+      summary: `Updated corporate revenue goals: Quarterly ${formatDealUsd(q)}, Monthly ${formatDealUsd(m)}.`,
       details: updatedGoals,
       severity: 'SUCCESS'
     });
@@ -565,7 +566,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
       category: 'CRM_PIPELINE',
       action: 'DEAL_CLOSED_WON',
       entity: `Deal #${deal.id}`,
-      summary: `Closed & Won: ${deal.company} ($${(Number(deal.amount) || 0).toFixed(1)}k). Added directly to corporate revenue!`,
+      summary: `Closed & Won: ${deal.company} (${formatDealUsd(Number(deal.amount) || 0)}). Added directly to corporate revenue!`,
       details: {
         company: deal.company,
         amount: deal.amount,
@@ -604,7 +605,8 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
     e.preventDefault();
     if (!dealCompany.trim()) return;
 
-    const amountNum = parseFloat(dealAmount) || 25.0;
+    const parsedRaw = parseFloat(dealAmount);
+    const amountNum = Number.isFinite(parsedRaw) && parsedRaw >= 0 ? parsedRaw : 0;
     const daysNum = parseInt(dealCloseDays) || 14;
 
     const colorPicks = [
@@ -644,14 +646,14 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
       category: 'CRM_PIPELINE',
       action: 'DEAL_CREATED',
       entity: `Deal #${newDealItem.id}`,
-      summary: `Created new deal: ${newDealItem.company} ($${amountNum.toFixed(1)}k) at ${dealStage.toUpperCase()} stage.`,
+      summary: `Created new deal: ${newDealItem.company} (${formatDealUsd(amountNum)}) at ${dealStage.toUpperCase()} stage.`,
       details: newDealItem,
       severity: 'INFO'
     });
 
     setDealCompany('');
     setDealTitle('');
-    setDealAmount('25.0');
+    setDealAmount('');
     setIsNewDealOpen(false);
   };
 
@@ -767,7 +769,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
               <div className="flex items-baseline gap-3">
                 <span className="text-4xl sm:text-5xl font-mono font-extrabold text-white tracking-tight">
-                  ${currentWonAmount.toFixed(1)}k
+                  {formatDealUsd(currentWonAmount)}
                 </span>
                 
                 {dealsWonCount > 0 && (
@@ -786,7 +788,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-400 uppercase tracking-wider">Avg deal</div>
-                  <div className="text-sm font-bold text-slate-200 mt-0.5">${avgDealSize}k</div>
+                  <div className="text-sm font-bold text-slate-200 mt-0.5">{formatDealUsd(avgDealSize)}</div>
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-400 uppercase tracking-wider">Deals won</div>
@@ -807,7 +809,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
             
             <div className="flex items-center justify-between text-xs text-slate-400 font-mono pt-0.5">
               <span>
-                {currentGoalPercent}% of the ${currentGoalTarget.toFixed(0)}k goal{' '}
+                {currentGoalPercent}% of the {formatDealUsd(currentGoalTarget)} goal{' '}
                 <button 
                   onClick={() => setIsEditGoalOpen(true)}
                   className="text-slate-500 hover:text-teal-400 underline decoration-dotted ml-1 cursor-pointer transition-colors"
@@ -815,7 +817,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                   (change)
                 </button>
               </span>
-              <span>${currentRemaining}k to go</span>
+              <span>{formatDealUsd(currentRemaining)} to go</span>
             </div>
           </div>
         </div>
@@ -845,10 +847,10 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
             {/* Total pipeline amount */}
             <div className="pt-1">
               <div className="text-3xl sm:text-4xl font-mono font-extrabold text-white tracking-tight">
-                ${pipelineTotal.toFixed(1)}k
+                {formatDealUsd(pipelineTotal)}
               </div>
               <p className="text-xs text-slate-400 font-mono mt-1">
-                {openDeals.length} deals · ${pipelineWeighted.toFixed(0)}k weighted
+                {openDeals.length} deals · {formatDealUsd(Math.round(pipelineWeighted))} weighted
               </p>
             </div>
           </div>
@@ -873,7 +875,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                   <span className="text-slate-300 font-semibold">Lead</span>
                 </div>
                 <div className="text-slate-400 mt-0.5 pl-3">{leadDeals.length} deals · {leadPct}%</div>
-                <div className="text-white font-bold pl-3 mt-0.5">${leadSum.toFixed(1)}k</div>
+                <div className="text-white font-bold pl-3 mt-0.5">{formatDealUsd(leadSum)}</div>
               </div>
 
               <div 
@@ -885,7 +887,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                   <span className="text-slate-300 font-semibold">Qualified</span>
                 </div>
                 <div className="text-slate-400 mt-0.5 pl-3">{qualifiedDeals.length} deals · {qualifiedPct}%</div>
-                <div className="text-white font-bold pl-3 mt-0.5">${qualifiedSum.toFixed(1)}k</div>
+                <div className="text-white font-bold pl-3 mt-0.5">{formatDealUsd(qualifiedSum)}</div>
               </div>
 
               <div 
@@ -897,7 +899,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                   <span className="text-slate-300 font-semibold">Proposal</span>
                 </div>
                 <div className="text-slate-400 mt-0.5 pl-3">{proposalDeals.length} deals · {proposalPct}%</div>
-                <div className="text-white font-bold pl-3 mt-0.5">${proposalSum.toFixed(1)}k</div>
+                <div className="text-white font-bold pl-3 mt-0.5">{formatDealUsd(proposalSum)}</div>
               </div>
 
               <div 
@@ -909,7 +911,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                   <span className="text-slate-300 font-semibold">Negotiation</span>
                 </div>
                 <div className="text-slate-400 mt-0.5 pl-3">{negotiationDeals.length} deals · {negotiationPct}%</div>
-                <div className="text-white font-bold pl-3 mt-0.5">${negotiationSum.toFixed(1)}k</div>
+                <div className="text-white font-bold pl-3 mt-0.5">{formatDealUsd(negotiationSum)}</div>
               </div>
             </div>
           </div>
@@ -943,7 +945,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
               </div>
             </div>
             <p className="text-xs text-slate-400 font-mono mb-6">
-              ${(closedThisWeekTotal * 1000).toLocaleString('en-US', { maximumFractionDigits: 0 })} closed so far · ${(forecastThisWeekTotal * 1000).toLocaleString('en-US', { maximumFractionDigits: 0 })} forecast
+              {formatDealUsd(closedThisWeekTotal)} closed so far · {formatDealUsd(Math.round(forecastThisWeekTotal))} forecast
             </p>
           </div>
 
@@ -964,7 +966,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                   {/* Floating Price Tooltip above hovered bar */}
                   {isHovered && (
                     <div className="absolute -top-7 px-2 py-0.5 rounded-md bg-white text-slate-950 font-extrabold font-mono text-[11px] shadow-2xl z-30 pointer-events-none animate-in fade-in zoom-in-95 duration-150 whitespace-nowrap">
-                      ${col.value.toFixed(1)}k
+                      {formatDealUsd(col.value)}
                       {col.isForecast ? ' (Fcst)' : ''}
                       <div className="absolute left-1/2 -bottom-1 -translate-x-1/2 w-1.5 h-1.5 bg-white rotate-45" />
                     </div>
@@ -1052,7 +1054,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
 
                     <div className="text-right shrink-0">
                       <span className="text-xs font-bold text-white font-mono block">
-                        ${(Number(deal.amount) || 0).toFixed(1)}k
+                        {Number(deal.amount) > 0 ? formatDealUsd(Number(deal.amount)) : 'Pending'}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
                         {deal.probability}% likely
@@ -1171,7 +1173,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                         )}
                       </div>
                       <span className="text-xs text-slate-400 font-mono">
-                        ${rep.current.toFixed(1)}k / ${rep.target.toFixed(1)}k
+                        {formatDealUsd(rep.current)} / {formatDealUsd(rep.target)}
                       </span>
                     </div>
 
@@ -1209,7 +1211,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
             
             <p className="text-xs text-slate-400 font-mono mb-4">
               {atRiskDeals.length > 0 
-                ? `$${atRiskTotal.toFixed(1)}k could slip this month`
+                ? `${formatDealUsd(atRiskTotal)} could slip this month`
                 : 'Pipeline healthy · No overdue opportunities'
               }
             </p>
@@ -1238,7 +1240,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                     </div>
 
                     <span className="text-xs font-bold text-white font-mono shrink-0 ml-2">
-                      ${(Number(item.amount) || 0).toFixed(1)}k
+                      {formatDealUsd(Number(item.amount) || 0)}
                     </span>
                   </div>
                 ))}
@@ -1364,39 +1366,37 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
             <form onSubmit={handleSaveGoals} className="space-y-4">
               <div>
                 <label className="block text-xs font-mono text-slate-300 mb-1.5 font-bold">
-                  Quarterly Target ($k USD)
+                  Quarterly Target (USD)
                 </label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-mono text-sm">$</span>
                   <input
                     type="number"
-                    step="0.5"
+                    step="1"
                     min="1"
                     value={editQuarterlyGoal}
                     onChange={(e) => setEditQuarterlyGoal(e.target.value)}
                     required
                     className="w-full pl-8 pr-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-teal-400 focus:outline-none text-white font-mono text-sm"
                   />
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-mono text-xs">k</span>
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-mono text-slate-300 mb-1.5 font-bold">
-                  Monthly Target ($k USD)
+                  Monthly Target (USD)
                 </label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-mono text-sm">$</span>
                   <input
                     type="number"
-                    step="0.5"
+                    step="1"
                     min="1"
                     value={editMonthlyGoal}
                     onChange={(e) => setEditMonthlyGoal(e.target.value)}
                     required
                     className="w-full pl-8 pr-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-teal-400 focus:outline-none text-white font-mono text-sm"
                   />
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-mono text-xs">k</span>
                 </div>
               </div>
 
@@ -1440,7 +1440,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
               </div>
               <h3 className="text-xl font-black text-white">Won Contracts ({wonDeals.length})</h3>
               <p className="text-xs text-slate-400">
-                Verified won corporate agreements contributing to the ${activeWonTotal.toFixed(1)}k quarterly revenue.
+                Verified won corporate agreements contributing to the {formatDealUsd(activeWonTotal)} quarterly revenue.
               </p>
             </div>
 
@@ -1462,7 +1462,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                     </div>
 
                     <div className="text-right shrink-0 ml-3">
-                      <span className="text-xs font-bold text-teal-300 font-mono block">${(Number(contract.amount) || 0).toFixed(1)}k</span>
+                      <span className="text-xs font-bold text-teal-300 font-mono block">{formatDealUsd(Number(contract.amount) || 0)}</span>
                       <span className="text-[10px] text-slate-500 font-mono">By {contract.assignee || user.name}</span>
                     </div>
                   </div>
@@ -1478,7 +1478,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
 
             <div className="flex items-center justify-between pt-3 border-t border-slate-800">
               <div className="text-xs font-mono text-slate-400">
-                Total Won: <strong className="text-white">${activeWonTotal.toFixed(1)}k USD</strong>
+                Total Won: <strong className="text-white">{formatDealUsd(activeWonTotal)} USD</strong>
               </div>
               <button
                 onClick={() => setIsWonLedgerOpen(false)}
@@ -1536,7 +1536,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                     : 'text-slate-400 hover:text-white bg-slate-900/60'
                 }`}
               >
-                Lead ({leadDeals.length} · ${leadSum.toFixed(1)}k)
+                Lead ({leadDeals.length} · {formatDealUsd(leadSum)})
               </button>
 
               <button
@@ -1547,7 +1547,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                     : 'text-slate-400 hover:text-white bg-slate-900/60'
                 }`}
               >
-                Qualified ({qualifiedDeals.length} · ${qualifiedSum.toFixed(1)}k)
+                Qualified ({qualifiedDeals.length} · {formatDealUsd(qualifiedSum)})
               </button>
 
               <button
@@ -1558,7 +1558,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                     : 'text-slate-400 hover:text-white bg-slate-900/60'
                 }`}
               >
-                Proposal ({proposalDeals.length} · ${proposalSum.toFixed(1)}k)
+                Proposal ({proposalDeals.length} · {formatDealUsd(proposalSum)})
               </button>
 
               <button
@@ -1569,7 +1569,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
                     : 'text-slate-400 hover:text-white bg-slate-900/60'
                 }`}
               >
-                Negotiation ({negotiationDeals.length} · ${negotiationSum.toFixed(1)}k)
+                Negotiation ({negotiationDeals.length} · {formatDealUsd(negotiationSum)})
               </button>
             </div>
 
@@ -1602,9 +1602,11 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
 
                     <div className="flex items-center gap-3 self-end sm:self-center shrink-0">
                       <div className="text-right mr-2">
-                        <div className="text-sm font-bold text-white font-mono">${(Number(deal.amount) || 0).toFixed(1)}k</div>
+                        <div className="text-sm font-bold text-white font-mono">
+                          {Number(deal.amount) > 0 ? formatDealUsd(Number(deal.amount)) : 'Pending'}
+                        </div>
                         <div className="text-[10px] text-slate-400 font-mono">
-                          ${((Number(deal.amount) || 0) * ((Number(deal.probability) || 0) / 100)).toFixed(1)}k wt.
+                          {formatDealUsd(Math.round((Number(deal.amount) || 0) * ((Number(deal.probability) || 0) / 100)))} wt.
                         </div>
                       </div>
 
@@ -1641,7 +1643,7 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
 
             <div className="flex items-center justify-between pt-3 border-t border-slate-800">
               <span className="text-xs font-mono text-slate-400">
-                Total in view: <strong className="text-white">${pipelineTotal.toFixed(1)}k</strong>
+                Total in view: <strong className="text-white">{formatDealUsd(pipelineTotal)}</strong>
               </span>
               <button
                 onClick={() => setIsPipelineInspectorOpen(false)}
@@ -1706,21 +1708,19 @@ export const ExecutiveRevenueCockpit: React.FC<ExecutiveRevenueCockpitProps> = (
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-mono text-slate-300 mb-1.5 font-bold">
-                    Deal Value ($k USD) *
+                    Deal Value (USD)
                   </label>
                   <div className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-mono text-sm">$</span>
                     <input
                       type="number"
-                      step="0.1"
-                      min="0.5"
-                      placeholder="25.0"
+                      step="any"
+                      min="0"
+                      placeholder="0 (e.g. 999)"
                       value={dealAmount}
                       onChange={(e) => setDealAmount(e.target.value)}
-                      required
                       className="w-full pl-8 pr-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-teal-400 focus:outline-none text-white font-mono text-sm"
                     />
-                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-mono text-xs">k</span>
                   </div>
                 </div>
 

@@ -11,7 +11,7 @@ export interface SyncableDeal {
   company: string;
   title: string;
   mobileNumber?: string;
-  amount: number;
+  amount: number; // exact USD dollars (e.g. 999, 25000)
   stage: SyncStageId;
   probability: number;
   date: string;
@@ -27,6 +27,18 @@ export interface SyncableDeal {
 
 export const CRM_STORAGE_KEY = 'zynocs_crm_pipeline_v6';
 export const CRM_UPDATED_EVENT = 'zynocs-crm-updated';
+
+/**
+ * Formats an exact USD deal value cleanly without k-suffix abbreviation (e.g. $999, $25,000).
+ */
+export function formatDealUsd(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const hasCents = Math.abs(safe % 1) >= 0.005;
+  return `$${safe.toLocaleString('en-US', {
+    minimumFractionDigits: hasCents ? 2 : 0,
+    maximumFractionDigits: 2
+  })}`;
+}
 
 interface PendingMutation {
   version: number;

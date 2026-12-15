@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Plus,
   Search,
@@ -26,6 +27,7 @@ import {
   CRM_UPDATED_EVENT,
   deleteDealFromBackend,
   fetchAndMergeBackendDeals,
+  formatDealUsd,
   readLocalDeals,
   upsertDealToBackend,
   writeLocalDeals
@@ -38,7 +40,7 @@ export interface CrmDeal {
   company: string;
   title: string;
   mobileNumber?: string;
-  amount: number; // in thousands (e.g. 9.6 = $9.6k)
+  amount: number; // exact USD dollars (e.g. 999 or 25000)
   stage: StageId;
   probability: number; // e.g. 10, 30, 55, 75, 100, 0
   date: string;
@@ -78,7 +80,7 @@ const AnimatedAmount: React.FC<{
   prefix?: string;
   suffix?: string;
   className?: string;
-}> = ({ value, prefix = '$', suffix = 'k', className = '' }) => {
+}> = ({ value, prefix = '', suffix = '', className = '' }) => {
   const [displayValue, setDisplayValue] = useState(value);
   const prevValueRef = useRef(value);
 
@@ -113,9 +115,14 @@ const AnimatedAmount: React.FC<{
     return () => cancelAnimationFrame(animId);
   }, [value]);
 
+  const formatted =
+    Math.abs(displayValue - value) < 0.5
+      ? formatDealUsd(value)
+      : `$${Math.round(displayValue).toLocaleString('en-US')}`;
+
   return (
     <span className={`inline-block tabular-nums transition-colors duration-200 ${className}`}>
-      {prefix}{displayValue.toFixed(1)}{suffix}
+      {prefix}{formatted}{suffix}
     </span>
   );
 };
@@ -134,7 +141,7 @@ export const CrmApp: React.FC = () => {
   const [moveMenu, setMoveMenu] = useState<{
     deal: CrmDeal;
     top: number;
-    right: number;
+    left: number;
   } | null>(null);
 
   // Drag and Drop States
@@ -143,16 +150,27 @@ export const CrmApp: React.FC = () => {
 
   // Selected deal for inspection modal
   const [activeDeal, setActiveDeal] = useState<CrmDeal | null>(null);
+  const [editAmount, setEditAmount] = useState('');
+  const [editMobile, setEditMobile] = useState('');
+  const [editSaved, setEditSaved] = useState(false);
 
   // Create deal modal state
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [newCompany, setNewCompany] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [newMobileNumber, setNewMobileNumber] = useState('');
-  const [newAmount, setNewAmount] = useState('15.0');
+  const [newAmount, setNewAmount] = useState('');
   const [newStage, setNewStage] = useState<StageId>('lead');
   const [newAssignee, setNewAssignee] = useState('MK');
   const [newIsHot, setNewIsHot] = useState(false);
+
+  useEffect(() => {
+    if (activeDeal) {
+      setEditAmount(activeDeal.amount > 0 ? String(activeDeal.amount) : '');
+      setEditMobile(activeDeal.mobileNumber || '');
+      setEditSaved(false);
+    }
+  }, [activeDeal?.id]);
 
   // Listen for real-time external updates (e.g. from public Contact form, backend API, or other tabs)
   useEffect(() => {
@@ -247,8 +265,8 @@ export const CrmApp: React.FC = () => {
         category: 'CRM_PIPELINE',
         action: 'DEAL_STAGE_TRANSITION',
         entity: `CrmDeal #${existingDeal.company}`,
-        summary: `Moved enterprise lead '${existingDeal.company} - ${existingDeal.title}' from stage '${existingDeal.stage.toUpperCase()}' to '${targetStage.toUpperCase()}' ($${Math.round(existingDeal.amount * 1000).toLocaleString()})`,
-        details: { fromStage: existingDeal.stage, toStage: targetStage, amount: existingDeal.amount * 1000 },
+        summary: `Moved enterprise lead '${existingDeal.company} - ${existingDeal.title}' from stage '${existingDeal.stage.toUpperCase()}' to '${targetStage.toUpperCase()}' (${formatDealUsd(existingDeal.amount)})`,
+        details: { fromStage: existingDeal.stage, toStage: targetStage, amount: existingDeal.amount },
         node: 'work.zynocs.com',
         severity: targetStage === 'won' ? 'SUCCESS' : targetStage === 'lost' ? 'WARNING' : 'INFO'
       });
@@ -312,11 +330,54 @@ export const CrmApp: React.FC = () => {
     void deleteDealFromBackend(dealId);
   };
 
+  const handleSaveDealEdits = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeDeal) return;
+
+    const parsed = parseFloat(editAmount);
+    const nextAmount = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    const nextMobile = editMobile.trim() || undefined;
+
+    const updatedDeal: CrmDeal = {
+      ...activeDeal,
+      amount: nextAmount,
+      mobileNumber: nextMobile
+    };
+
+    const nextDeals = dealsRef.current.map((d) => (d.id === activeDeal.id ? updatedDeal : d));
+    dealsRef.current = nextDeals;
+    setDeals(nextDeals);
+    setActiveDeal(updatedDeal);
+    writeLocalDeals(nextDeals, true);
+    void upsertDealToBackend(updatedDeal);
+
+    auditLogService.logAction({
+      actor: {
+        name: updatedDeal.assignee === 'MK' ? 'Mohammed Khaja Moinuddin' : 'Alex Rivera',
+        email: updatedDeal.assignee === 'MK' ? 'mohammed@zynocs.com' : 'alex.rivera@zynocs.com',
+        role: updatedDeal.assignee === 'MK' ? 'Founder & Chairperson' : 'Lead Account Executive',
+        department: 'Sales & Client Acquisition',
+        avatarInitials: updatedDeal.assignee || 'SE'
+      },
+      category: 'CRM_PIPELINE',
+      action: 'DEAL_UPDATED',
+      entity: `CrmDeal #${updatedDeal.company}`,
+      summary: `Updated deal '${updatedDeal.company} - ${updatedDeal.title}' value to ${formatDealUsd(nextAmount)}`,
+      details: { amount: nextAmount, ...(nextMobile ? { mobileNumber: nextMobile } : {}) },
+      node: 'work.zynocs.com',
+      severity: 'INFO'
+    });
+
+    setEditSaved(true);
+    setTimeout(() => setEditSaved(false), 2000);
+  };
+
   const handleCreateDeal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCompany.trim() || !newTitle.trim()) return;
 
-    const parsedAmount = parseFloat(newAmount) || 10.0;
+    const parsedRaw = parseFloat(newAmount);
+    const parsedAmount = Number.isFinite(parsedRaw) && parsedRaw >= 0 ? parsedRaw : 0;
     const stageMeta = COLUMNS.find((c) => c.id === newStage);
 
     const colors = [
@@ -363,8 +424,8 @@ export const CrmApp: React.FC = () => {
       category: 'CRM_PIPELINE',
       action: 'DEAL_CREATED',
       entity: `CrmDeal #${newDealItem.company}`,
-      summary: `Created new deal '${newDealItem.company} - ${newDealItem.title}' with pipeline value $${Math.round(parsedAmount * 1000).toLocaleString()} in stage '${newStage.toUpperCase()}'`,
-      details: { stage: newStage, amount: parsedAmount * 1000, ...(trimmedMobile ? { mobileNumber: trimmedMobile } : {}) },
+      summary: `Created new deal '${newDealItem.company} - ${newDealItem.title}' with pipeline value ${formatDealUsd(parsedAmount)} in stage '${newStage.toUpperCase()}'`,
+      details: { stage: newStage, amount: parsedAmount, ...(trimmedMobile ? { mobileNumber: trimmedMobile } : {}) },
       node: 'work.zynocs.com',
       severity: 'INFO'
     });
@@ -373,7 +434,7 @@ export const CrmApp: React.FC = () => {
     setNewCompany('');
     setNewTitle('');
     setNewMobileNumber('');
-    setNewAmount('15.0');
+    setNewAmount('');
     setNewStage('lead');
     setNewIsHot(false);
   };
@@ -625,13 +686,17 @@ export const CrmApp: React.FC = () => {
                               return;
                             }
                             const rect = e.currentTarget.getBoundingClientRect();
-                            const menuHeight = 275;
-                            const openUpward = rect.bottom + 8 + menuHeight > window.innerHeight - 12 && rect.top > menuHeight;
-                            setMoveMenu({
-                              deal,
-                              top: openUpward ? rect.top - menuHeight - 6 : rect.bottom + 6,
-                              right: Math.max(12, window.innerWidth - rect.right)
-                            });
+                            const menuWidth = 208;
+                            const menuHeight = 276;
+                            const openUpward = rect.bottom + 6 + menuHeight > window.innerHeight - 12 && rect.top > menuHeight;
+                            const top = openUpward
+                              ? Math.max(12, rect.top - menuHeight - 6)
+                              : Math.min(rect.bottom + 6, window.innerHeight - menuHeight - 12);
+                            const left = Math.min(
+                              Math.max(12, rect.right - menuWidth),
+                              window.innerWidth - menuWidth - 12
+                            );
+                            setMoveMenu({ deal, top, left });
                           }}
                           className={`p-1.5 rounded-lg transition-colors shrink-0 -mr-0.5 -mt-0.5 cursor-pointer ${isMenuOpen
                               ? 'bg-[#1f2c40] text-white'
@@ -646,10 +711,16 @@ export const CrmApp: React.FC = () => {
 
                       {/* Middle Row: Amount & Probability */}
                       <div className="flex items-baseline justify-between mt-3 mb-1 gap-2">
-                        <span className={`text-base font-extrabold font-mono tracking-tight ${isWonCol ? 'text-[#2dd4bf]' : isLostCol ? 'text-rose-400' : 'text-white'
-                          }`}>
-                          ${deal.amount.toFixed(1)}k
-                        </span>
+                        {deal.amount > 0 ? (
+                          <span className={`text-base font-extrabold font-mono tracking-tight ${isWonCol ? 'text-[#2dd4bf]' : isLostCol ? 'text-rose-400' : 'text-white'
+                            }`}>
+                            {formatDealUsd(deal.amount)}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-mono font-semibold text-amber-300/90 bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded-md">
+                            Pending Value
+                          </span>
+                        )}
 
                         <span className={`text-[11px] font-mono shrink-0 ${isLostCol ? 'text-rose-400/80' : 'text-slate-400'}`}>
                           {deal.probability}% likely
@@ -781,40 +852,81 @@ export const CrmApp: React.FC = () => {
               </div>
             </div>
 
-            {/* Deal Details Grid */}
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 p-3 sm:p-3.5 rounded-2xl bg-[#0e1724] border border-[#1c293d] text-xs font-mono">
-              <div>
-                <span className="text-slate-500 block text-[10px]">Deal Value</span>
-                <span className="text-sm sm:text-base font-bold text-white block mt-0.5">${activeDeal.amount.toFixed(1)}k</span>
-              </div>
-              <div>
-                <span className="text-slate-500 block text-[10px]">Win Probability</span>
-                <span className={`text-sm sm:text-base font-bold block mt-0.5 ${activeDeal.stage === 'lost' ? 'text-rose-400' : 'text-[#2dd4bf]'
-                  }`}>
-                  {activeDeal.probability}%
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 block text-[10px]">Pipeline Stage</span>
-                <span className="text-xs sm:text-sm font-bold text-slate-200 block mt-0.5 capitalize">{activeDeal.stage}</span>
-              </div>
-              <div>
-                <span className="text-slate-500 block text-[10px]">Target Date</span>
-                <span className="text-xs sm:text-sm font-bold text-slate-200 block mt-0.5">{activeDeal.date}</span>
-              </div>
-              {activeDeal.mobileNumber && (
-                <div className="col-span-2 pt-2 border-t border-[#1c293d]">
-                  <span className="text-slate-500 block text-[10px]">Mobile Number</span>
-                  <a
-                    href={`tel:${activeDeal.mobileNumber.replace(/[^\d+]/g, '')}`}
-                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-teal-400 hover:text-teal-300 mt-0.5"
-                  >
-                    <Phone className="w-3.5 h-3.5 shrink-0" />
-                    <span>{activeDeal.mobileNumber}</span>
-                  </a>
+            {/* Deal Details & Inline Valuation / Contact Update Form */}
+            <form onSubmit={handleSaveDealEdits} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 sm:p-3.5 rounded-2xl bg-[#0e1724] border border-[#1c293d] text-xs font-mono">
+                <div>
+                  <label className="text-slate-400 block text-[10px] uppercase tracking-wider mb-1 font-bold">
+                    Deal Value (USD)
+                  </label>
+                  <div className="relative">
+                    <DollarSign className="w-3.5 h-3.5 text-emerald-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={editAmount}
+                      onChange={(e) => setEditAmount(e.target.value)}
+                      placeholder="Set value (e.g. 999)"
+                      className="w-full bg-[#090f1a] border border-[#1f2d40] rounded-xl pl-8 pr-2.5 py-2 text-sm sm:text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-[#14b8a6]"
+                    />
+                  </div>
+                  <span className="text-[10px] text-slate-500 mt-1 block">
+                    {parseFloat(editAmount) > 0 ? `${formatDealUsd(parseFloat(editAmount))} USD` : 'Pending valuation ($0)'}
+                  </span>
                 </div>
-              )}
-            </div>
+
+                <div>
+                  <label className="text-slate-400 block text-[10px] uppercase tracking-wider mb-1 font-bold">
+                    Mobile / WhatsApp
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-3.5 h-3.5 text-teal-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="tel"
+                      value={editMobile}
+                      onChange={(e) => setEditMobile(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className="w-full bg-[#090f1a] border border-[#1f2d40] rounded-xl pl-8 pr-2.5 py-2 text-sm sm:text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-[#14b8a6]"
+                    />
+                  </div>
+                  {activeDeal.mobileNumber && (
+                    <a
+                      href={`tel:${activeDeal.mobileNumber.replace(/[^\d+]/g, '')}`}
+                      className="inline-flex items-center gap-1 text-[10px] text-teal-400 hover:text-teal-300 mt-1"
+                    >
+                      <Phone className="w-2.5 h-2.5" />
+                      <span>Tap to call {activeDeal.mobileNumber}</span>
+                    </a>
+                  )}
+                </div>
+
+                <div>
+                  <span className="text-slate-500 block text-[10px]">Win Probability</span>
+                  <span className={`text-sm font-bold block mt-0.5 ${activeDeal.stage === 'lost' ? 'text-rose-400' : 'text-[#2dd4bf]'}`}>
+                    {activeDeal.probability}%
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[10px]">Target Date</span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-200 block mt-0.5">{activeDeal.date}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                {editSaved && (
+                  <span className="text-xs font-mono text-emerald-400 flex items-center gap-1">
+                    <Check className="w-3.5 h-3.5" /> Saved to CRM
+                  </span>
+                )}
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-teal-300 border border-teal-500/30 text-xs font-bold transition-all cursor-pointer"
+                >
+                  Save Value & Contact
+                </button>
+              </div>
+            </form>
 
             {/* Actions */}
             <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
@@ -926,7 +1038,7 @@ export const CrmApp: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Deal Value ($k USD) <span className="text-teal-400">*</span>
+                    Deal Value (USD)
                   </label>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
@@ -934,16 +1046,15 @@ export const CrmApp: React.FC = () => {
                     </div>
                     <input
                       type="number"
-                      step="0.1"
+                      step="any"
                       min="0"
-                      required
                       value={newAmount}
                       onChange={(e) => setNewAmount(e.target.value)}
-                      placeholder="25.0"
+                      placeholder="0 (optional, e.g. 999)"
                       className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl pl-10 pr-3.5 py-2.5 text-sm sm:text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all"
                     />
                   </div>
-                  <span className="text-[10px] text-slate-500 font-mono mt-1 block">e.g. 25.0 = $25,000 USD</span>
+                  <span className="text-[10px] text-slate-500 font-mono mt-1 block">Leave blank for Pending Value, or enter exact USD (e.g. 999)</span>
                 </div>
 
                 <div>
@@ -1016,16 +1127,16 @@ export const CrmApp: React.FC = () => {
       {/* ========================================================================= */}
       {/* FLOATING "MOVE TO" POPOVER MENU (Triggered by Card ••• Button) */}
       {/* ========================================================================= */}
-      {moveMenu && (
+      {moveMenu && typeof document !== 'undefined' && createPortal(
         <>
           <div
-            className="fixed inset-0 z-40"
+            className="fixed inset-0 z-[9998]"
             onClick={() => setMoveMenu(null)}
           />
           <div
-            style={{ top: `${moveMenu.top}px`, right: `${moveMenu.right}px` }}
+            style={{ top: `${moveMenu.top}px`, left: `${moveMenu.left}px` }}
             onClick={(e) => e.stopPropagation()}
-            className="fixed z-50 w-52 rounded-2xl bg-[#111923]/98 backdrop-blur-xl border border-[#243247] shadow-[0_20px_50px_rgba(0,0,0,0.85)] py-2 animate-fade-in"
+            className="fixed z-[9999] w-52 rounded-2xl bg-[#111923]/98 backdrop-blur-xl border border-[#243247] shadow-[0_20px_50px_rgba(0,0,0,0.85)] py-2 animate-fade-in"
           >
             <div className="px-4 pt-1 pb-2 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
               Move To
@@ -1063,7 +1174,8 @@ export const CrmApp: React.FC = () => {
               })}
             </div>
           </div>
-        </>
+        </>,
+        document.body
       )}
 
     </div>

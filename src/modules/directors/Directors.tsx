@@ -331,8 +331,8 @@ export const Directors: React.FC<DirectorsProps> = ({
   }, [selectedApp]);
 
   const totalPipeline = crmDeals
-    .filter(d => d.stage !== 'Lost')
-    .reduce((acc, d) => acc + (Number(d.amount) * 1000 || 0), 0);
+    .filter(d => d.stage !== 'Lost' && d.stage !== 'lost')
+    .reduce((acc, d) => acc + (Number(d.amount) || 0), 0);
 
   const totalInflow = ledgerEntries
     .filter(l => l.type === 'Inflow')
@@ -439,7 +439,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'crm',
-      name: 'Enterprise CRM & Pipeline',
+      name: 'CRM',
       category: 'Enterprise Management',
       description: 'Manage high-ticket enterprise client accounts, interactive drag-and-drop pipeline stages, win probabilities, and revenue forecasting.',
       badge: 'Active CRM',
@@ -450,7 +450,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'documents',
-      name: 'Corporate Documents Vault',
+      name: 'Documents Vault',
       category: 'Enterprise Management',
       description: 'Encrypted document vault containing executed Board resolutions, bilateral NDAs, SOC2 compliance reports, and audited financials.',
       badge: 'AES-256 Vault',
@@ -461,7 +461,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'meetings',
-      name: 'Executive Meetings & Calendar',
+      name: 'Meetings & Calendar',
       category: 'Enterprise Management',
       description: 'Schedule Board of Directors assemblies, verify quorum authorization, sync Google/Outlook calendars, and launch encrypted video bridges.',
       badge: 'Encrypted WebRTC',
@@ -472,7 +472,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'contacts',
-      name: 'Corporate Contacts Directory',
+      name: 'Contacts',
       category: 'Enterprise Management',
       description: 'Central address book for enterprise client executives, board members, key vendors, and technology partners.',
       badge: 'Address Book',
@@ -483,7 +483,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'employees',
-      name: 'Employees & Workforce Directory',
+      name: 'Employees Directory',
       category: 'Enterprise Management',
       description: 'Manage staff profiles, department assignments, compensation tiers, and workforce employment status.',
       badge: 'Workforce Roster',
@@ -505,7 +505,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'helpdesk',
-      name: 'Help Desk & Support Escalations',
+      name: 'Help Desk',
       category: 'Enterprise Management',
       description: 'Incident dispatch, SLA response monitoring, client escalation tickets, and infrastructure resolution tracking.',
       badge: 'Support Desk',
@@ -516,7 +516,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'tasks',
-      name: 'Tasks & Sprint Delivery Kanban',
+      name: 'Tasks',
       category: 'Enterprise Management',
       description: 'Sprint planning board, engineering blocker tracking, story point velocity, and executive delivery roadmaps.',
       badge: 'Agile Kanban',
@@ -527,7 +527,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'code_repos',
-      name: 'Code Repositories & CI/CD',
+      name: 'Code Repositories',
       category: 'Enterprise Management',
       description: 'Git monorepo tracking, latest commits, branch release status, CI/CD pipelines, and container deployment registry.',
       badge: 'Git Repos (4)',
@@ -538,7 +538,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'accounts',
-      name: 'Corporate Accounts & Treasury',
+      name: 'Accounts',
       category: 'Enterprise Management',
       description: 'Cash flow telemetry, accounts receivable, client ACH billing, vendor CapEx payments, and tax audit readiness.',
       badge: 'Treasury Ledger',
@@ -549,7 +549,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'architecture',
-      name: 'System Architecture & Designs',
+      name: 'System Architecture & Design',
       category: 'Enterprise Management',
       description: 'Complete interactive system security hierarchy, PostgreSQL 18 data schema, DNS topology, and UI design tokens.',
       badge: 'Interactive Spec',
@@ -560,7 +560,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'links',
-      name: 'Important Links Launchpad',
+      name: 'Important Links',
       category: 'Enterprise Management',
       description: 'Manually add, name, categorize, and launch internal console URLs like AWS, GitHub, Figma, and database portals.',
       badge: 'Launchpad',
@@ -571,8 +571,8 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'roles_preview',
-      name: 'Role & Position Previewer',
-      category: 'Enterprise Management',
+      name: 'Roles & Position Preview',
+      category: 'Others',
       description: 'Audit and preview live user dashboards for Clients, Engineers, HR, Finance, Project Managers, and Partners.',
       badge: 'Live Simulator (8 Roles)',
       badgeColor: 'bg-fuchsia-950/60 text-fuchsia-400 border-fuchsia-500/30',
@@ -582,7 +582,7 @@ export const Directors: React.FC<DirectorsProps> = ({
     },
     {
       id: 'logs',
-      name: 'Activity Log',
+      name: 'Activity Logs',
       category: 'Enterprise Management',
       description: 'Immutable, tamper-evident real-time audit ledger tracking every action, lead stage change, financial settlement, and employee event across all corporate roles.',
       badge: '',
@@ -945,7 +945,7 @@ export const Directors: React.FC<DirectorsProps> = ({
                         <SpotlightCard
                           key={app.id}
                           onClick={() => setSelectedApp(app.id)}
-                          className="p-4 sm:p-5 rounded-2xl bg-slate-900/70 border border-slate-800/80 hover:border-cyan-500/50 hover:bg-slate-850/90 transition-all cursor-pointer group flex flex-col items-center text-center justify-between min-h-[140px] space-y-3 shadow-sm hover:shadow-cyan-500/10 hover:shadow-lg"
+                          className="p-4 sm:p-5 rounded-2xl bg-slate-900/70 border border-slate-800/80 hover:border-cyan-500/50 hover:bg-slate-850/90 transition-all cursor-pointer group flex flex-col items-center text-center justify-center min-h-[124px] shadow-sm hover:shadow-cyan-500/10 hover:shadow-lg"
                         >
                           <div className="flex flex-col items-center space-y-2.5 w-full">
                             {/* Small Icon Box */}
@@ -960,15 +960,6 @@ export const Directors: React.FC<DirectorsProps> = ({
                               </h4>
                             </div>
                           </div>
-
-                          {/* Small Badge / Category Tag */}
-                          {app.badge ? (
-                            <span className="text-[10px] font-mono text-slate-400 group-hover:text-cyan-400/90 block truncate max-w-full">
-                              {app.badge}
-                            </span>
-                          ) : (
-                            <span className="h-3.5 block" />
-                          )}
                         </SpotlightCard>
                       ))}
                     </div>
@@ -990,7 +981,7 @@ export const Directors: React.FC<DirectorsProps> = ({
                         <SpotlightCard
                           key={app.id}
                           onClick={() => setSelectedApp(app.id)}
-                          className="p-4 sm:p-5 rounded-2xl bg-slate-900/70 border border-slate-800/80 hover:border-cyan-500/50 hover:bg-slate-850/90 transition-all cursor-pointer group flex flex-col items-center text-center justify-between min-h-[140px] space-y-3 shadow-sm hover:shadow-cyan-500/10 hover:shadow-lg"
+                          className="p-4 sm:p-5 rounded-2xl bg-slate-900/70 border border-slate-800/80 hover:border-cyan-500/50 hover:bg-slate-850/90 transition-all cursor-pointer group flex flex-col items-center text-center justify-center min-h-[124px] shadow-sm hover:shadow-cyan-500/10 hover:shadow-lg"
                         >
                           <div className="flex flex-col items-center space-y-2.5 w-full">
                             {/* Small Icon Box */}
@@ -1005,11 +996,6 @@ export const Directors: React.FC<DirectorsProps> = ({
                               </h4>
                             </div>
                           </div>
-
-                          {/* Small Badge / Category Tag */}
-                          <span className="text-[10px] font-mono text-cyan-400 font-bold block truncate max-w-full">
-                            {app.badge}
-                          </span>
                         </SpotlightCard>
                       ))}
                     </div>
