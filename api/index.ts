@@ -269,7 +269,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         const savedList = [];
         for (const item of body.contacts) {
           if (item && (item.name || item.company)) {
-            savedList.push(await upsertContactRecord(pool, item));
+            savedList.push(await upsertContactRecord(pool, { ...item, propagate: false }));
           }
         }
         res.setHeader('Content-Type', 'application/json');

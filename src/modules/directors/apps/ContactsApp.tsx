@@ -27,6 +27,7 @@ import {
   deleteContactFromBackend,
   fetchAndMergeBackendContacts,
   normalizeContactPhoneDigits,
+  propagateContactToLinkedRecords,
   readLocalContacts,
   upsertContactToBackend,
   writeLocalContacts,
@@ -220,7 +221,7 @@ export const ContactsApp: React.FC = () => {
     window.addEventListener(assignmentsSync.updatedEvent, onAssignments);
     window.addEventListener('focus', refreshAll);
 
-    const pollId = setInterval(refreshAll, 8000);
+    const pollId = setInterval(refreshAll, 3000);
     return () => {
       mounted = false;
       window.removeEventListener(CONTACTS_UPDATED_EVENT, onContacts);
@@ -333,15 +334,35 @@ export const ContactsApp: React.FC = () => {
     setIsAddModalOpen(false);
   };
 
-  const handleSaveContactEdits = (e: React.FormEvent) => {
+  const handleSaveContactEdits = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeContact) return;
 
+    const rawName = (editForm.name ?? activeContact.name).trim() || activeContact.name;
+    const rawCompany = (editForm.company ?? activeContact.company).trim() || 'Enterprise';
+
+    const nameChanged = rawName !== activeContact.name;
+    const companyChanged = rawCompany !== activeContact.company;
+    const wereMatched =
+      activeContact.name.trim().toLowerCase() === activeContact.company.trim().toLowerCase() ||
+      activeContact.company === 'Enterprise' ||
+      activeContact.company === 'Inbound Enterprise Lead';
+
+    // If Name & Company previously matched (e.g. ALPHABET / ALPHABET) and the user changed one,
+    // keep both aligned so the customer card and CRM card stay 100% in sync.
+    let finalName = rawName;
+    let finalCompany = rawCompany;
+    if (nameChanged && !companyChanged && wereMatched) {
+      finalCompany = rawName;
+    } else if (companyChanged && !nameChanged && activeContact.name.trim().toLowerCase() === activeContact.company.trim().toLowerCase()) {
+      finalName = rawCompany;
+    }
+
     const updated: ContactRecord = {
       ...activeContact,
-      name: (editForm.name ?? activeContact.name).trim() || activeContact.name,
+      name: finalName,
       title: (editForm.title ?? activeContact.title).trim() || 'Client Stakeholder',
-      company: (editForm.company ?? activeContact.company).trim() || 'Enterprise',
+      company: finalCompany,
       email: (editForm.email ?? activeContact.email).trim(),
       phone: (editForm.phone ?? activeContact.phone).trim(),
       category: (editForm.category ?? activeContact.category) as ContactCategory,
@@ -353,11 +374,19 @@ export const ContactsApp: React.FC = () => {
     contactsRef.current = next;
     setContacts(next);
     setActiveContact(updated);
+    setEditForm({ ...updated });
     writeLocalContacts(next, true);
-    void upsertContactToBackend(updated);
 
     setEditSaved(true);
     setTimeout(() => setEditSaved(false), 2000);
+
+    await upsertContactToBackend(updated);
+    const { updatedDeals } = propagateContactToLinkedRecords(updated, {
+      previousName: activeContact.name,
+      previousCompany: activeContact.company
+    });
+    dealsRef.current = updatedDeals;
+    setDeals(updatedDeals);
   };
 
   const toggleStar = (id: string) => {

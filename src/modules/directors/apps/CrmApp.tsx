@@ -20,7 +20,8 @@ import {
   Sparkles,
   XCircle,
   Phone,
-  UserCheck
+  UserCheck,
+  Pencil
 } from 'lucide-react';
 import { auditLogService } from '@/services/auditLogService';
 import {
@@ -38,6 +39,7 @@ import {
   fetchAndMergeBackendContacts,
   findMatchingLocalContact,
   readLocalContacts,
+  syncContactFromDealEdit,
   type ContactRecord
 } from '@/services/contactsSyncService';
 
@@ -163,6 +165,9 @@ export const CrmApp: React.FC = () => {
 
   // Selected deal for inspection modal
   const [activeDeal, setActiveDeal] = useState<CrmDeal | null>(null);
+  const [editCompany, setEditCompany] = useState('');
+  const [editTitle, setEditTitle] = useState('');
+  const [isEditingHeader, setIsEditingHeader] = useState(false);
   const [editAmount, setEditAmount] = useState('');
   const [editMobile, setEditMobile] = useState('');
   const [editContactId, setEditContactId] = useState('');
@@ -181,6 +186,9 @@ export const CrmApp: React.FC = () => {
 
   useEffect(() => {
     if (activeDeal) {
+      setEditCompany(activeDeal.company || '');
+      setEditTitle(activeDeal.title || '');
+      setIsEditingHeader(false);
       setEditAmount(activeDeal.amount > 0 ? String(activeDeal.amount) : '');
       setEditMobile(activeDeal.mobileNumber || '');
       const matched = findMatchingLocalContact(
@@ -265,6 +273,21 @@ export const CrmApp: React.FC = () => {
   useEffect(() => {
     dealsRef.current = deals;
     writeLocalDeals(deals, false);
+    if (activeDeal && !isEditingHeader) {
+      const updatedActive = deals.find((d) => d.id === activeDeal.id);
+      if (
+        updatedActive &&
+        (updatedActive.company !== activeDeal.company ||
+          updatedActive.title !== activeDeal.title ||
+          updatedActive.mobileNumber !== activeDeal.mobileNumber ||
+          updatedActive.contactId !== activeDeal.contactId)
+      ) {
+        setActiveDeal(updatedActive);
+        setEditCompany(updatedActive.company || '');
+        setEditTitle(updatedActive.title || '');
+        if (updatedActive.contactId) setEditContactId(updatedActive.contactId);
+      }
+    }
   }, [deals]);
 
   // Shared stage transition helper (used by both Drag & Drop and Quick Move)
@@ -372,28 +395,45 @@ export const CrmApp: React.FC = () => {
     void deleteDealFromBackend(dealId);
   };
 
-  const handleSaveDealEdits = (e: React.FormEvent) => {
-    e.preventDefault();
+  const commitActiveDealEdits = async () => {
     if (!activeDeal) return;
 
+    const nextCompany = editCompany.trim() || activeDeal.company;
+    const nextTitle = editTitle.trim() || activeDeal.title;
     const parsed = parseFloat(editAmount);
     const nextAmount = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
     const nextMobile = editMobile.trim() || undefined;
     const nextContactId = editContactId.trim() || undefined;
 
+    const targetContactId =
+      nextContactId ||
+      findMatchingLocalContact(
+        {
+          contactId: activeDeal.contactId,
+          phone: nextMobile || activeDeal.mobileNumber,
+          company: activeDeal.company
+        },
+        contactsRef.current
+      )?.id;
+
     const updatedDeal: CrmDeal = {
       ...activeDeal,
+      company: nextCompany,
+      title: nextTitle,
       amount: nextAmount,
       mobileNumber: nextMobile,
-      contactId: nextContactId
+      contactId: targetContactId
     };
 
     const nextDeals = dealsRef.current.map((d) => (d.id === activeDeal.id ? updatedDeal : d));
     dealsRef.current = nextDeals;
     setDeals(nextDeals);
     setActiveDeal(updatedDeal);
+    setEditCompany(nextCompany);
+    setEditTitle(nextTitle);
+    if (targetContactId) setEditContactId(targetContactId);
+    setIsEditingHeader(false);
     writeLocalDeals(nextDeals, true);
-    void upsertDealToBackend(updatedDeal);
 
     auditLogService.logAction({
       actor: {
@@ -406,14 +446,36 @@ export const CrmApp: React.FC = () => {
       category: 'CRM_PIPELINE',
       action: 'DEAL_UPDATED',
       entity: `CrmDeal #${updatedDeal.company}`,
-      summary: `Updated deal '${updatedDeal.company} - ${updatedDeal.title}' value to ${formatDealUsd(nextAmount)}`,
-      details: { amount: nextAmount, ...(nextMobile ? { mobileNumber: nextMobile } : {}) },
+      summary: `Updated deal '${updatedDeal.company} - ${updatedDeal.title}' (${formatDealUsd(nextAmount)})`,
+      details: { company: nextCompany, title: nextTitle, amount: nextAmount, ...(nextMobile ? { mobileNumber: nextMobile } : {}) },
       node: 'work.zynocs.com',
       severity: 'INFO'
     });
 
     setEditSaved(true);
     setTimeout(() => setEditSaved(false), 2000);
+
+    // Sync Contact FIRST, then Deal sequentially so backend /api/contacts & /api/crm/leads never race
+    if (targetContactId) {
+      await syncContactFromDealEdit({
+        contactId: targetContactId,
+        prevCompany: activeDeal.company,
+        nextCompany,
+        nextMobile,
+        dealId: activeDeal.id
+      });
+    }
+
+    await upsertDealToBackend({
+      ...updatedDeal,
+      syncContact: true,
+      prevCompany: activeDeal.company
+    } as CrmDeal);
+  };
+
+  const handleSaveDealEdits = (e: React.FormEvent) => {
+    e.preventDefault();
+    void commitActiveDealEdits();
   };
 
   const handleCreateDeal = (e: React.FormEvent) => {
@@ -876,14 +938,105 @@ export const CrmApp: React.FC = () => {
             className="p-4 sm:p-7 rounded-2xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto space-y-4 sm:space-y-5 shadow-cyan-950/40 relative"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-start gap-3 min-w-0 flex-1">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold shadow-md shrink-0 ${activeDeal.avatarColor}`}>
-                  {activeDeal.company.charAt(0)}
+                  {(isEditingHeader ? editCompany : activeDeal.company).charAt(0) || 'D'}
                 </div>
-                <div className="min-w-0">
-                  <h3 className="text-base sm:text-lg font-bold text-white leading-tight break-words">{activeDeal.company}</h3>
-                  <span className="text-xs text-slate-400 font-mono block break-words mt-0.5">{activeDeal.title}</span>
-                </div>
+
+                {isEditingHeader ? (
+                  <div className="min-w-0 flex-1 space-y-2 bg-[#0e1724] p-3 rounded-xl border border-teal-500/30">
+                    <div>
+                      <label className="text-[10px] font-mono text-slate-400 uppercase block mb-1">
+                        Client / Company Name
+                      </label>
+                      <input
+                        type="text"
+                        value={editCompany}
+                        onChange={(e) => setEditCompany(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void commitActiveDealEdits();
+                          } else if (e.key === 'Escape') {
+                            setEditCompany(activeDeal.company);
+                            setEditTitle(activeDeal.title);
+                            setIsEditingHeader(false);
+                          }
+                        }}
+                        autoFocus
+                        placeholder="Client or company name"
+                        className="w-full bg-[#090f1a] border border-[#1f2d40] rounded-lg px-2.5 py-1.5 text-sm font-bold text-white focus:outline-none focus:border-[#14b8a6]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-mono text-slate-400 uppercase block mb-1">
+                        Requirement / Deal Title
+                      </label>
+                      <input
+                        type="text"
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void commitActiveDealEdits();
+                          } else if (e.key === 'Escape') {
+                            setEditCompany(activeDeal.company);
+                            setEditTitle(activeDeal.title);
+                            setIsEditingHeader(false);
+                          }
+                        }}
+                        placeholder="Project requirement or scope"
+                        className="w-full bg-[#090f1a] border border-[#1f2d40] rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-[#14b8a6]"
+                      />
+                    </div>
+                    <div className="flex items-center justify-end gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditCompany(activeDeal.company);
+                          setEditTitle(activeDeal.title);
+                          setIsEditingHeader(false);
+                        }}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-mono text-slate-400 hover:text-white cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void commitActiveDealEdits()}
+                        className="px-3 py-1 rounded-lg bg-[#14b8a6] hover:bg-[#0d9488] text-slate-950 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Check className="w-3 h-3" />
+                        <span>Save</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base sm:text-lg font-bold text-white leading-tight break-words">
+                        {activeDeal.company}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingHeader(true)}
+                        title="Edit name & requirement"
+                        aria-label="Edit deal name and requirement"
+                        className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-teal-500/20 text-slate-300 hover:text-teal-300 border border-slate-700/80 hover:border-teal-500/40 transition-all shrink-0 cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <span
+                      onClick={() => setIsEditingHeader(true)}
+                      title="Click to edit requirement"
+                      className="text-xs text-slate-400 hover:text-slate-200 font-mono block break-words mt-0.5 cursor-pointer transition-colors"
+                    >
+                      {activeDeal.title}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <button
@@ -907,7 +1060,7 @@ export const CrmApp: React.FC = () => {
                       handleQuickMove(activeDeal.id, c.id);
                       setActiveDeal((prev) => prev ? { ...prev, stage: c.id, probability: c.defaultProbability } : null);
                     }}
-                    className={`py-2 sm:py-1.5 px-2 text-[11px] sm:text-[10px] font-mono rounded-lg transition-all font-bold cursor-pointer ${activeDeal.stage === c.id
+                    className={`py-2 sm:py-1.5 px-1.5 text-[11px] sm:text-[10px] font-mono rounded-lg transition-all font-bold whitespace-nowrap cursor-pointer ${activeDeal.stage === c.id
                         ? c.id === 'lost'
                           ? 'bg-rose-500 text-white shadow-md shadow-rose-500/20'
                           : 'bg-[#14b8a6] text-slate-950 shadow-md shadow-[#14b8a6]/20'
@@ -1009,7 +1162,7 @@ export const CrmApp: React.FC = () => {
                   type="submit"
                   className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-teal-300 border border-teal-500/30 text-xs font-bold transition-all cursor-pointer"
                 >
-                  Save Value & Contact
+                  Save Changes
                 </button>
               </div>
             </form>

@@ -453,9 +453,9 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
               isHot: r.is_hot
             }));
 
-            // Merge uniquely by ID, preferring sharedCrmDeals if present and not deleted
+            // Merge uniquely by ID, preferring fresh PostgreSQL rows over stale memory cache
             const map = new Map();
-            for (const d of [...deals, ...dbDeals]) {
+            for (const d of [...dbDeals, ...deals]) {
               if (!deletedCrmDealIds.has(d.id) && !map.has(d.id)) map.set(d.id, d);
             }
             deals = Array.from(map.values());
@@ -507,7 +507,9 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
           const savedList = [];
           for (const item of body.contacts) {
             if (item && (item.name || item.company)) {
-              savedList.push(await upsertContactRecord(pool, item, sharedContacts, deletedContactIds));
+              savedList.push(
+                await upsertContactRecord(pool, { ...item, propagate: false }, sharedContacts, deletedContactIds)
+              );
             }
           }
           res.setHeader('Content-Type', 'application/json');
@@ -522,7 +524,10 @@ export const handleApiRequest = async (req: IncomingMessage, res: ServerResponse
           return true;
         }
 
-        const contact = await upsertContactRecord(pool, body, sharedContacts, deletedContactIds);
+        const contact = await upsertContactRecord(pool, body, sharedContacts, deletedContactIds, {
+          deals: sharedCrmDeals,
+          ledger: sharedWorkspaceMemory.accounts
+        });
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true, contact }));
         return true;

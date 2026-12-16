@@ -94,7 +94,48 @@ function findContactMatchInList(list, { contactId, email, phone, company }) {
   return null;
 }
 
-export async function upsertContactRecord(pool, payload, memoryContacts = [], deletedContactIds = new Set()) {
+function propagateContactToMemoryStores(normalizedContact, extraTargets) {
+  if (!extraTargets) return;
+  const displayName =
+    normalizedContact.company && normalizedContact.company !== 'Enterprise'
+      ? normalizedContact.company
+      : normalizedContact.name;
+  const validPhone = !isPlaceholderPhone(normalizedContact.phone) ? normalizedContact.phone : '';
+
+  if (Array.isArray(extraTargets.deals)) {
+    for (let i = 0; i < extraTargets.deals.length; i++) {
+      const d = extraTargets.deals[i];
+      if (d && d.contactId === normalizedContact.id) {
+        extraTargets.deals[i] = {
+          ...d,
+          company: displayName,
+          contactName: normalizedContact.name,
+          ...(validPhone ? { mobileNumber: validPhone } : {})
+        };
+      }
+    }
+  }
+
+  if (Array.isArray(extraTargets.ledger)) {
+    for (let i = 0; i < extraTargets.ledger.length; i++) {
+      const entry = extraTargets.ledger[i];
+      if (entry && entry.contactId === normalizedContact.id) {
+        extraTargets.ledger[i] = {
+          ...entry,
+          entity: displayName
+        };
+      }
+    }
+  }
+}
+
+export async function upsertContactRecord(
+  pool,
+  payload,
+  memoryContacts = [],
+  deletedContactIds = new Set(),
+  extraTargets = null
+) {
   const cleanContact = {
     id: String(payload.id || generateContactId()),
     name: String(payload.name || payload.company || 'Client Contact').trim() || 'Client Contact',
@@ -117,6 +158,10 @@ export async function upsertContactRecord(pool, payload, memoryContacts = [], de
     memoryContacts[memIdx] = { ...memoryContacts[memIdx], ...cleanContact };
   } else {
     memoryContacts.unshift(cleanContact);
+  }
+
+  if (payload.propagate !== false) {
+    propagateContactToMemoryStores(cleanContact, extraTargets);
   }
 
   if (pool) {
@@ -153,7 +198,35 @@ export async function upsertContactRecord(pool, payload, memoryContacts = [], de
         ]
       );
       if (dbRes.rows.length > 0) {
-        return normalizeContactRow(dbRes.rows[0]);
+        const normalized = normalizeContactRow(dbRes.rows[0]);
+        const idxAfter = memoryContacts.findIndex((c) => c.id === normalized.id);
+        if (idxAfter >= 0) memoryContacts[idxAfter] = normalized;
+        if (payload.propagate !== false) {
+          propagateContactToMemoryStores(normalized, extraTargets);
+          const displayName =
+            normalized.company && normalized.company !== 'Enterprise'
+              ? normalized.company
+              : normalized.name;
+          const validPhone = !isPlaceholderPhone(normalized.phone) ? normalized.phone : '';
+          await pool
+            .query(
+              `
+              UPDATE crm_deals
+              SET company = $2,
+                  mobile_number = CASE WHEN $3 <> '' THEN $3 ELSE mobile_number END
+              WHERE contact_id = $1;
+            `,
+              [normalized.id, displayName, validPhone]
+            )
+            .catch(() => {});
+          await pool
+            .query(
+              `UPDATE ledger_entries SET entity = $2 WHERE contact_id = $1;`,
+              [normalized.id, displayName]
+            )
+            .catch(() => {});
+        }
+        return normalized;
       }
     } catch (err) {
       // Fallback to in-memory
@@ -192,7 +265,8 @@ export async function listContactsRecords(pool, memoryContacts = [], deletedCont
       const dbContacts = dbRes.rows.map(normalizeContactRow);
 
       const map = new Map();
-      for (const c of [...contacts, ...dbContacts]) {
+      // Database rows always take priority over stale in-memory cache
+      for (const c of [...dbContacts, ...contacts]) {
         if (!deletedContactIds.has(c.id) && !map.has(c.id)) {
           map.set(c.id, c);
         }
@@ -230,17 +304,29 @@ export async function resolveOrCreateContactForDeal(pool, dealPayload, memoryCon
   });
 
   if (match) {
-    // Enrich blank phone or email on existing contact if the deal supplies it
-    const needsPhone = isPlaceholderPhone(match.phone) && !isPlaceholderPhone(dealPayload.mobileNumber);
+    const prevCompNorm = String(dealPayload.prevCompany || '').trim().toLowerCase();
+    const curCompNorm = String(match.company || '').trim().toLowerCase();
+    const curNameNorm = String(match.name || '').trim().toLowerCase();
+
+    const incomingCompany = String(dealPayload.company || '').trim();
+    const shouldSyncContact = Boolean(dealPayload.syncContact) && Boolean(incomingCompany);
+    const shouldUpdateName =
+      shouldSyncContact && Boolean(curNameNorm) && (curNameNorm === curCompNorm || curNameNorm === prevCompNorm);
+
+    const needsPhone =
+      (isPlaceholderPhone(match.phone) || shouldSyncContact) && !isPlaceholderPhone(dealPayload.mobileNumber);
     const needsEmail = !String(match.email || '').trim() && String(dealPayload.contactEmail || '').trim();
 
-    if (needsPhone || needsEmail) {
+    if (shouldSyncContact || needsPhone || needsEmail) {
       await upsertContactRecord(
         pool,
         {
           ...match,
+          name: shouldUpdateName ? incomingCompany : match.name,
+          company: shouldSyncContact ? incomingCompany : match.company,
           phone: needsPhone ? String(dealPayload.mobileNumber).trim() : match.phone,
-          email: needsEmail ? String(dealPayload.contactEmail).trim() : match.email
+          email: needsEmail ? String(dealPayload.contactEmail).trim() : match.email,
+          propagate: false
         },
         memoryContacts,
         deletedContactIds

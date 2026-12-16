@@ -2,6 +2,8 @@
  * Shared Master Contacts Synchronization Service
  * Central customer hub coordinating localStorage, cross-component events, and /api/contacts persistence.
  */
+import { readLocalDeals, upsertDealToBackend, writeLocalDeals, type SyncableDeal } from './crmSyncService';
+import { accountsSync } from './workspaceSyncService';
 
 export type ContactCategory = 'Client' | 'Vendor' | 'Investor / Board' | 'Partner';
 
@@ -152,7 +154,7 @@ export async function bulkSyncContactsToBackend(contacts: ContactRecord[]): Prom
     await fetch('/api/contacts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contacts })
+      body: JSON.stringify({ contacts: contacts.map((c) => ({ ...c, propagate: false })) })
     });
   } catch (err) {
     console.warn('Backend bulk contact sync failed:', err);
@@ -236,4 +238,137 @@ export async function fetchAndMergeBackendContacts(
   } catch {
     return null;
   }
+}
+
+function isUsablePhone(phone?: string): boolean {
+  if (!phone) return false;
+  const clean = phone.trim().toLowerCase();
+  return Boolean(clean) && clean !== 'intake via web form' && clean !== '+1 (555) 000-0000';
+}
+
+/**
+ * Propagates an updated Contact's company/name/phone to all linked CRM Deals and Accounts Ledger entries
+ * so the customer name stays consistent across the entire portal.
+ */
+export function propagateContactToLinkedRecords(
+  updatedContact: ContactRecord,
+  options: { skipDealId?: string; previousName?: string; previousCompany?: string } = {}
+): { updatedDeals: SyncableDeal[] } {
+  const displayEntity =
+    updatedContact.company && updatedContact.company !== 'Enterprise'
+      ? updatedContact.company
+      : updatedContact.name;
+  const usablePhone = isUsablePhone(updatedContact.phone) ? updatedContact.phone.trim() : undefined;
+  const contactDigits = normalizeContactPhoneDigits(usablePhone);
+  const prevNames = new Set(
+    [options.previousName, options.previousCompany, updatedContact.name, updatedContact.company]
+      .map((s) => (s || '').trim().toLowerCase())
+      .filter((s) => Boolean(s) && s !== 'enterprise' && s !== 'inbound enterprise lead')
+  );
+
+  const existingDeals = readLocalDeals<SyncableDeal>();
+  let dealsChanged = false;
+  const nextDeals = existingDeals.map((d) => {
+    if (d.id === options.skipDealId) return d;
+
+    const directMatch = d.contactId === updatedContact.id;
+    const unlinkedFallbackMatch =
+      !d.contactId &&
+      ((contactDigits.length >= 7 && normalizeContactPhoneDigits(d.mobileNumber) === contactDigits) ||
+        prevNames.has((d.company || '').trim().toLowerCase()));
+
+    if (!directMatch && !unlinkedFallbackMatch) return d;
+
+    const nextMobile = usablePhone || d.mobileNumber;
+    if (
+      d.contactId === updatedContact.id &&
+      d.company === displayEntity &&
+      d.mobileNumber === nextMobile &&
+      d.contactName === updatedContact.name
+    ) {
+      return d;
+    }
+
+    dealsChanged = true;
+    const patched: SyncableDeal = {
+      ...d,
+      contactId: updatedContact.id,
+      company: displayEntity,
+      contactName: updatedContact.name,
+      contactEmail: updatedContact.email || d.contactEmail,
+      mobileNumber: nextMobile
+    };
+    void upsertDealToBackend({ ...patched, syncContact: false } as SyncableDeal);
+    return patched;
+  });
+
+  if (dealsChanged) {
+    writeLocalDeals(nextDeals, true);
+  }
+
+  const existingLedger = accountsSync.readLocal();
+  let ledgerChanged = false;
+  const nextLedger = existingLedger.map((entry) => {
+    if (entry.contactId !== updatedContact.id || entry.entity === displayEntity) return entry;
+    ledgerChanged = true;
+    const patched = { ...entry, entity: displayEntity };
+    void accountsSync.upsertBackend(patched);
+    return patched;
+  });
+
+  if (ledgerChanged) {
+    accountsSync.writeLocal(nextLedger, true);
+  }
+
+  return { updatedDeals: nextDeals };
+}
+
+/**
+ * Updates the linked Contact record when a CRM deal's company/client name or mobile number is edited,
+ * then propagates that name change across Contacts, other Deals, and Accounts.
+ */
+export async function syncContactFromDealEdit(params: {
+  contactId?: string;
+  prevCompany: string;
+  nextCompany: string;
+  nextMobile?: string;
+  dealId: string;
+}): Promise<ContactRecord | undefined> {
+  const contacts = readLocalContacts();
+  const target =
+    (params.contactId ? contacts.find((c) => c.id === params.contactId) : undefined) ||
+    findMatchingLocalContact(
+      { phone: params.nextMobile, company: params.prevCompany },
+      contacts
+    ) ||
+    findMatchingLocalContact({ company: params.nextCompany }, contacts);
+
+  if (!target) return undefined;
+
+  const prevCompNorm = (params.prevCompany || '').trim().toLowerCase();
+  const curNameNorm = (target.name || '').trim().toLowerCase();
+  const curCompNorm = (target.company || '').trim().toLowerCase();
+
+  // If the contact's name was equal to the previous company/deal name (e.g. ALPHABET / ALPHABET),
+  // rename contact.name too so it updates everywhere in Contacts, Documents, and Tasks.
+  const shouldRenameContactPerson =
+    Boolean(curNameNorm) && (curNameNorm === prevCompNorm || curNameNorm === curCompNorm);
+
+  const updatedContact: ContactRecord = {
+    ...target,
+    name: shouldRenameContactPerson ? params.nextCompany : target.name,
+    company: params.nextCompany,
+    phone: params.nextMobile ? params.nextMobile : target.phone,
+    updatedAt: new Date().toISOString()
+  };
+
+  const nextContacts = contacts.map((c) => (c.id === updatedContact.id ? updatedContact : c));
+  writeLocalContacts(nextContacts, true);
+  propagateContactToLinkedRecords(updatedContact, {
+    skipDealId: params.dealId,
+    previousName: target.name,
+    previousCompany: target.company
+  });
+  await upsertContactToBackend(updatedContact);
+  return updatedContact;
 }

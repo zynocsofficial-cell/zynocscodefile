@@ -20,7 +20,8 @@ export function upsertContactRecord(
   pool: any,
   payload: any,
   memoryContacts?: any[],
-  deletedContactIds?: Set<string>
+  deletedContactIds?: Set<string>,
+  extraTargets?: { deals?: any[]; ledger?: any[] } | null
 ): Promise<BackendContactRecord>;
 export function deleteContactRecord(
   pool: any,
