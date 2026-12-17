@@ -13,6 +13,14 @@ import {
   type ContactRecord
 } from '@/services/contactsSyncService';
 import {
+  EnterpriseModal,
+  PORTAL_BTN_PRIMARY,
+  PORTAL_BTN_SECONDARY,
+  PORTAL_INPUT,
+  PORTAL_LABEL,
+  PORTAL_SELECT
+} from '@/components/ui/PortalPrimitives';
+import {
   fetchAssignableTeamMembers,
   tasksSync,
   type TaskItem,
@@ -311,134 +319,124 @@ export const TasksApp: React.FC = () => {
       </div>
 
       {/* Add Task Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-10 sm:pt-16 pb-12 bg-slate-950/85 backdrop-blur-md animate-fade-in overflow-y-auto">
-          <div className="max-w-md w-full p-6 sm:p-7 rounded-2xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl space-y-5 shadow-cyan-950/40 relative">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Plus className="w-4 h-4 text-cyan-400" />
-                Create New Sprint Task
-              </h3>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-500 hover:text-white p-1 text-xs cursor-pointer"
+      <EnterpriseModal
+        open={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        maxWidthClass="max-w-md"
+      >
+        <div className="flex items-center justify-between pb-3.5 border-b border-white/[0.07]">
+          <h3 className="text-base font-bold text-white flex items-center gap-2 tracking-tight">
+            <Plus className="w-4 h-4 text-cyan-400" />
+            Create New Sprint Task
+          </h3>
+          <button
+            onClick={() => setIsAddModalOpen(false)}
+            className="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-white/[0.06] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleCreateTask} className="space-y-3.5">
+          <div>
+            <label className={PORTAL_LABEL}>Linked Customer / Contact (Optional)</label>
+            <select
+              value={newContactId}
+              onChange={(e) => setNewContactId(e.target.value)}
+              className={PORTAL_SELECT}
+            >
+              <option value="">Internal Team Task (Unlinked)</option>
+              {contacts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} — {c.company}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className={PORTAL_LABEL}>Task Title *</label>
+            <input
+              type="text"
+              required
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              placeholder="e.g. Implement Real-time WebSocket Gateway"
+              className={PORTAL_INPUT}
+            />
+          </div>
+
+          <div>
+            <label className={PORTAL_LABEL}>Description</label>
+            <textarea
+              rows={2}
+              value={newDesc}
+              onChange={(e) => setNewDesc(e.target.value)}
+              placeholder="Technical acceptance criteria and goals..."
+              className={`${PORTAL_INPUT} resize-none`}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={PORTAL_LABEL}>Priority</label>
+              <select
+                value={newPriority}
+                onChange={(e) => setNewPriority(e.target.value as any)}
+                className={PORTAL_SELECT}
               >
-                <X className="w-4 h-4" />
-              </button>
+                <option value="P0 Blocker">P0 Blocker</option>
+                <option value="P1 High">P1 High</option>
+                <option value="P2 Normal">P2 Normal</option>
+              </select>
             </div>
 
-            <form onSubmit={handleCreateTask} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1 flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Linked Customer / Contact (Optional)</span>
-                </label>
-                <select
-                  value={newContactId}
-                  onChange={(e) => setNewContactId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
-                >
-                  <option value="">Internal Team Task (Unlinked)</option>
-                  {contacts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} — {c.company}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Task Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g. Implement Real-time WebSocket Gateway"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Description</label>
-                <textarea
-                  rows={2}
-                  value={newDesc}
-                  onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="Technical acceptance criteria and goals..."
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500 resize-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">Priority</label>
-                  <select
-                    value={newPriority}
-                    onChange={(e) => setNewPriority(e.target.value as any)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
-                  >
-                    <option value="P0 Blocker">P0 Blocker</option>
-                    <option value="P1 High">P1 High</option>
-                    <option value="P2 Normal">P2 Normal</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">Story Points</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="21"
-                    value={newPoints}
-                    onChange={(e) => setNewPoints(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Assignee</label>
-                <select
-                  value={newAssignee}
-                  onChange={(e) => setNewAssignee(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
-                >
-                  {teamMembers.length > 0 ? (
-                    teamMembers.map((m) => (
-                      <option key={m.id} value={m.name}>
-                        {m.name} ({m.role})
-                      </option>
-                    ))
-                  ) : (
-                    <>
-                      <option value="Mohammed Khaja Moinuddin">Mohammed Khaja Moinuddin (Co-Founder & Chairperson)</option>
-                      <option value="Yousuf Mohammed Jaleel">Yousuf Mohammed Jaleel (Co-Founder & CEO)</option>
-                    </>
-                  )}
-                  <option value="Unassigned / Team">Unassigned / Engineering Team</option>
-                </select>
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs shadow-lg shadow-cyan-500/20 cursor-pointer"
-                >
-                  Create Task
-                </button>
-              </div>
-            </form>
+            <div>
+              <label className={PORTAL_LABEL}>Story Points</label>
+              <input
+                type="number"
+                min="1"
+                max="21"
+                value={newPoints}
+                onChange={(e) => setNewPoints(Number(e.target.value))}
+                className={`${PORTAL_INPUT} font-mono`}
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div>
+            <label className={PORTAL_LABEL}>Assignee</label>
+            <select
+              value={newAssignee}
+              onChange={(e) => setNewAssignee(e.target.value)}
+              className={PORTAL_SELECT}
+            >
+              {teamMembers.length > 0 ? (
+                teamMembers.map((m) => (
+                  <option key={m.id} value={m.name}>
+                    {m.name} ({m.role})
+                  </option>
+                ))
+              ) : (
+                <>
+                  <option value="Mohammed Khaja Moinuddin">Mohammed Khaja Moinuddin (Co-Founder &amp; Chairperson)</option>
+                  <option value="Yousuf Mohammed Jaleel">Yousuf Mohammed Jaleel (Co-Founder &amp; CEO)</option>
+                </>
+              )}
+              <option value="Unassigned / Team">Unassigned / Engineering Team</option>
+            </select>
+          </div>
+
+          <div className="pt-3 border-t border-white/[0.07] flex items-center justify-end gap-2.5">
+            <button type="button" onClick={() => setIsAddModalOpen(false)} className={PORTAL_BTN_SECONDARY}>
+              Cancel
+            </button>
+            <button type="submit" className={PORTAL_BTN_PRIMARY}>
+              Create Task
+            </button>
+          </div>
+        </form>
+      </EnterpriseModal>
     </div>
   );
 };

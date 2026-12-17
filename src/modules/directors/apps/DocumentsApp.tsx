@@ -12,6 +12,16 @@ import {
 } from 'lucide-react';
 import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import {
+  EnterpriseModal,
+  PORTAL_BTN_DANGER,
+  PORTAL_BTN_PRIMARY,
+  PORTAL_BTN_SECONDARY,
+  PORTAL_INPUT,
+  PORTAL_INSET,
+  PORTAL_LABEL,
+  PORTAL_SELECT
+} from '@/components/ui/PortalPrimitives';
+import {
   CONTACTS_UPDATED_EVENT,
   fetchAndMergeBackendContacts,
   readLocalContacts,
@@ -345,254 +355,244 @@ export const DocumentsApp: React.FC = () => {
       )}
 
       {/* Add Document Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-10 sm:pt-16 pb-12 bg-slate-950/85 backdrop-blur-md animate-fade-in overflow-y-auto">
-          <div className="w-full max-w-xl rounded-2xl bg-[#090f1a] border border-[#1f2d40] p-6 sm:p-7 space-y-5 shadow-2xl shadow-cyan-950/40 relative">
-            <div className="flex items-start justify-between pb-4 border-b border-[#141e2e]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
-                  <FolderLock className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-base font-bold text-white tracking-tight">Archive Document in Vault</h4>
-                  <p className="text-xs text-slate-400">Record an enterprise agreement, NDA, or board resolution.</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800/60 transition-colors cursor-pointer"
+      <EnterpriseModal
+        open={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        maxWidthClass="max-w-xl"
+      >
+        <div className="flex items-start justify-between pb-4 border-b border-white/[0.07]">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-cyan-400/10 border border-cyan-400/20 flex items-center justify-center text-cyan-400">
+              <FolderLock className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="text-base font-bold text-white tracking-tight">Archive Document in Vault</h4>
+              <p className="text-xs text-slate-400">Record an enterprise agreement, NDA, or board resolution.</p>
+            </div>
+          </div>
+          <button
+            onClick={() => setIsAddModalOpen(false)}
+            className="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-white/[0.06] transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleCreateDocument} className="space-y-4">
+          <div>
+            <label className={PORTAL_LABEL}>Linked Customer / Contact (Optional)</label>
+            <select
+              value={contactId}
+              onChange={(e) => setContactId(e.target.value)}
+              className={PORTAL_SELECT}
+            >
+              <option value="">Internal / Company-wide Document</option>
+              {contacts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} — {c.company}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className={PORTAL_LABEL}>
+              Document Title <span className="text-cyan-400">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Master Services Agreement (MSA) - Phase 1"
+              className={PORTAL_INPUT}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className={PORTAL_LABEL}>Category</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value as any)}
+                className={PORTAL_SELECT}
               >
-                <X className="w-5 h-5" />
-              </button>
+                <option value="Legal & NDAs">Legal &amp; NDAs</option>
+                <option value="Governance">Governance</option>
+                <option value="Technical Architecture">Technical Architecture</option>
+                <option value="Financial & CapTable">Financial &amp; CapTable</option>
+                <option value="HR & Policies">HR &amp; Policies</option>
+              </select>
             </div>
 
-            <form onSubmit={handleCreateDocument} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Linked Customer / Contact (Optional)</span>
-                </label>
-                <select
-                  value={contactId}
-                  onChange={(e) => setContactId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#0c1524] border border-[#1c293d] text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
-                >
-                  <option value="">Internal / Company-wide Document</option>
-                  {contacts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} — {c.company}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Document Title <span className="text-cyan-400">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Master Services Agreement (MSA) - Phase 1"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#0c1524] border border-[#1c293d] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/25 transition-all"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Category</label>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value as any)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0c1524] border border-[#1c293d] text-xs text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/25 transition-all cursor-pointer"
-                  >
-                    <option value="Legal & NDAs">Legal & NDAs</option>
-                    <option value="Governance">Governance</option>
-                    <option value="Technical Architecture">Technical Architecture</option>
-                    <option value="Financial & CapTable">Financial & CapTable</option>
-                    <option value="HR & Policies">HR & Policies</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Reference Number</label>
-                  <input
-                    type="text"
-                    value={referenceNo}
-                    onChange={(e) => setReferenceNo(e.target.value)}
-                    placeholder="e.g. ZYN-MSA-2026-01"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0c1524] border border-[#1c293d] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/25 transition-all font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Confidentiality Tier</label>
-                  <select
-                    value={confidentiality}
-                    onChange={(e) => setConfidentiality(e.target.value as any)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0c1524] border border-[#1c293d] text-xs text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/25 transition-all cursor-pointer"
-                  >
-                    <option value="Strictly Confidential">Strictly Confidential</option>
-                    <option value="Board Eyes Only">Board Eyes Only</option>
-                    <option value="Internal Enterprise">Internal Enterprise</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Execution Status</label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as any)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0c1524] border border-[#1c293d] text-xs text-white focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/25 transition-all cursor-pointer"
-                  >
-                    <option value="Executed">Executed</option>
-                    <option value="Ratified">Ratified</option>
-                    <option value="In Review">In Review</option>
-                    <option value="Archived">Archived</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Signatories (Comma separated)</label>
-                <input
-                  type="text"
-                  value={signatoriesStr}
-                  onChange={(e) => setSignatoriesStr(e.target.value)}
-                  placeholder="e.g. Mohammed Khaja Moinuddin, Yousuf Mohammed Jaleel"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#0c1524] border border-[#1c293d] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/25 transition-all font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Executive Summary</label>
-                <textarea
-                  rows={2}
-                  value={summary}
-                  onChange={(e) => setSummary(e.target.value)}
-                  placeholder="Brief summary of the agreement, resolution, or compliance audit..."
-                  className="w-full px-3.5 py-2 rounded-xl bg-[#0c1524] border border-[#1c293d] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/25 transition-all resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Document Clauses / Full Text</label>
-                <textarea
-                  rows={3}
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="Full text of the legal clauses or agreement body..."
-                  className="w-full px-3.5 py-2 rounded-xl bg-[#0c1524] border border-[#1c293d] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/25 transition-all font-mono resize-none"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#141e2e]">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-semibold transition-all cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-slate-950 text-xs font-bold shadow-lg shadow-cyan-500/20 transition-all cursor-pointer"
-                >
-                  Archive Document
-                </button>
-              </div>
-            </form>
+            <div>
+              <label className={PORTAL_LABEL}>Reference Number</label>
+              <input
+                type="text"
+                value={referenceNo}
+                onChange={(e) => setReferenceNo(e.target.value)}
+                placeholder="e.g. ZYN-MSA-2026-01"
+                className={`${PORTAL_INPUT} font-mono`}
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className={PORTAL_LABEL}>Confidentiality Tier</label>
+              <select
+                value={confidentiality}
+                onChange={(e) => setConfidentiality(e.target.value as any)}
+                className={PORTAL_SELECT}
+              >
+                <option value="Strictly Confidential">Strictly Confidential</option>
+                <option value="Board Eyes Only">Board Eyes Only</option>
+                <option value="Internal Enterprise">Internal Enterprise</option>
+              </select>
+            </div>
+
+            <div>
+              <label className={PORTAL_LABEL}>Execution Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as any)}
+                className={PORTAL_SELECT}
+              >
+                <option value="Executed">Executed</option>
+                <option value="Ratified">Ratified</option>
+                <option value="In Review">In Review</option>
+                <option value="Archived">Archived</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className={PORTAL_LABEL}>Signatories (Comma separated)</label>
+            <input
+              type="text"
+              value={signatoriesStr}
+              onChange={(e) => setSignatoriesStr(e.target.value)}
+              placeholder="e.g. Mohammed Khaja Moinuddin, Yousuf Mohammed Jaleel"
+              className={`${PORTAL_INPUT} font-mono`}
+            />
+          </div>
+
+          <div>
+            <label className={PORTAL_LABEL}>Executive Summary</label>
+            <textarea
+              rows={2}
+              value={summary}
+              onChange={(e) => setSummary(e.target.value)}
+              placeholder="Brief summary of the agreement, resolution, or compliance audit..."
+              className={`${PORTAL_INPUT} resize-none`}
+            />
+          </div>
+
+          <div>
+            <label className={PORTAL_LABEL}>Document Clauses / Full Text</label>
+            <textarea
+              rows={3}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="Full text of the legal clauses or agreement body..."
+              className={`${PORTAL_INPUT} font-mono resize-none`}
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/[0.07]">
+            <button type="button" onClick={() => setIsAddModalOpen(false)} className={PORTAL_BTN_SECONDARY}>
+              Cancel
+            </button>
+            <button type="submit" className={PORTAL_BTN_PRIMARY}>
+              Archive Document
+            </button>
+          </div>
+        </form>
+      </EnterpriseModal>
 
       {/* Document Reader Modal */}
-      {activeDocModal && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-10 sm:pt-16 pb-12 bg-slate-950/85 backdrop-blur-md animate-fade-in overflow-y-auto">
-          <div className="max-w-2xl w-full p-6 sm:p-8 rounded-2xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl space-y-6">
-            
-            <div className="flex items-start justify-between pb-4 border-b border-slate-800 gap-4">
+      <EnterpriseModal
+        open={Boolean(activeDocModal)}
+        onClose={() => setActiveDocModal(null)}
+        maxWidthClass="max-w-2xl"
+      >
+        {activeDocModal && (
+          <>
+            <div className="flex items-start justify-between pb-4 border-b border-white/[0.07] gap-4">
               <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className={`px-2.5 py-0.5 rounded text-[10px] font-mono font-bold border ${getConfidentialityBadge(activeDocModal.confidentiality)}`}>
+                <div className="flex items-center gap-2 mb-1.5">
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border ${getConfidentialityBadge(activeDocModal.confidentiality)}`}>
                     {activeDocModal.confidentiality}
                   </span>
                   <span className="text-xs font-mono text-slate-400">{activeDocModal.referenceNo}</span>
                 </div>
-                <h3 className="text-lg font-bold text-white">
+                <h3 className="text-lg font-bold text-white tracking-tight">
                   {activeDocModal.title}
                 </h3>
               </div>
 
               <button
                 onClick={() => setActiveDocModal(null)}
-                className="text-slate-500 hover:text-white p-1 text-sm rounded-lg bg-slate-800 cursor-pointer"
+                className="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-white/[0.06] cursor-pointer"
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-xs font-mono">
+            <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 ${PORTAL_INSET} text-xs font-mono`}>
               <div>
-                <span className="text-slate-500 block">Category:</span>
+                <span className="text-slate-500 block">Category</span>
                 <span className="text-white font-semibold">{activeDocModal.category}</span>
               </div>
               <div>
-                <span className="text-slate-500 block">Status:</span>
+                <span className="text-slate-500 block">Status</span>
                 <span className="text-emerald-400 font-semibold">{activeDocModal.status}</span>
               </div>
               <div>
-                <span className="text-slate-500 block">Effective Date:</span>
+                <span className="text-slate-500 block">Effective Date</span>
                 <span className="text-white">{activeDocModal.effectiveDate}</span>
               </div>
             </div>
 
             {/* Document Full Text Body */}
             <div className="space-y-2">
-              <span className="text-xs font-mono text-slate-400 uppercase tracking-wider block">
-                Executed Clauses & Document Body:
-              </span>
-              <pre className="p-4 rounded-xl bg-slate-950 border border-slate-800/80 text-xs font-mono text-slate-300 whitespace-pre-wrap leading-relaxed max-h-72 overflow-y-auto">
+              <span className={PORTAL_LABEL}>Executed Clauses &amp; Document Body</span>
+              <pre className={`p-4 ${PORTAL_INSET} text-xs font-mono text-slate-300 whitespace-pre-wrap leading-relaxed max-h-72 overflow-y-auto`}>
                 {activeDocModal.content}
               </pre>
             </div>
 
             {/* Signatories */}
-            <div className="p-3.5 rounded-xl bg-cyan-950/30 border border-cyan-500/20 text-xs space-y-1">
-              <span className="font-bold text-cyan-300 block">Verified Signatories:</span>
+            <div className="p-3.5 rounded-xl bg-cyan-500/5 border border-cyan-400/20 text-xs space-y-1">
+              <span className="font-semibold text-cyan-300 block">Verified Signatories</span>
               <p className="text-slate-300">{activeDocModal.signatories.join(' • ')}</p>
             </div>
 
             {/* Footer buttons */}
-            <div className="flex items-center justify-between pt-3 border-t border-slate-800">
+            <div className="flex items-center justify-between pt-3 border-t border-white/[0.07]">
               <span className="text-[11px] font-mono text-slate-500">
                 Cryptographic Signature: SHA-256 Verified
               </span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handleDeleteDocument(activeDocModal.id)}
-                  className="px-3 py-2 rounded-xl bg-slate-950 hover:bg-red-950/50 border border-slate-800 hover:border-red-500/30 text-slate-400 hover:text-red-400 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className={PORTAL_BTN_DANGER}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Delete</span>
                 </button>
                 <button
                   onClick={() => alert(`Document ${activeDocModal.referenceNo} exported to encrypted PDF container.`)}
-                  className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-500/20 cursor-pointer"
+                  className={PORTAL_BTN_PRIMARY}
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Download Certified PDF</span>
                 </button>
               </div>
             </div>
-
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </EnterpriseModal>
     </div>
   );
 };

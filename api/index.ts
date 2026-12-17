@@ -44,6 +44,8 @@ async function ensureCrmTable(pool: any) {
     CREATE TABLE IF NOT EXISTS crm_deals (
       id VARCHAR(100) PRIMARY KEY,
       contact_id VARCHAR(100),
+      contact_name VARCHAR(255),
+      contact_email VARCHAR(255),
       company VARCHAR(255) NOT NULL,
       title VARCHAR(500) NOT NULL,
       mobile_number VARCHAR(50),
@@ -146,10 +148,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
             deal.contactId = resolvedContactId === null ? undefined : resolvedContactId;
           }
           await pool.query(`
-            INSERT INTO crm_deals (id, contact_id, company, title, mobile_number, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            INSERT INTO crm_deals (id, contact_id, contact_name, contact_email, company, title, mobile_number, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
             ON CONFLICT (id) DO UPDATE SET
               contact_id = COALESCE(EXCLUDED.contact_id, crm_deals.contact_id),
+              contact_name = COALESCE(NULLIF(EXCLUDED.contact_name, ''), crm_deals.contact_name),
+              contact_email = COALESCE(NULLIF(EXCLUDED.contact_email, ''), crm_deals.contact_email),
               company = EXCLUDED.company,
               title = EXCLUDED.title,
               mobile_number = EXCLUDED.mobile_number,
@@ -164,6 +168,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           `, [
             deal.id,
             deal.contactId || null,
+            deal.contactName || null,
+            deal.contactEmail || null,
             deal.company || 'Inbound Enterprise Lead',
             deal.title || 'Architectural Scoping',
             deal.mobileNumber || null,
@@ -222,6 +228,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           deals = dbRes.rows.map((r: any) => ({
             id: r.id,
             contactId: r.contact_id || undefined,
+            contactName: r.contact_name || undefined,
+            contactEmail: r.contact_email || undefined,
             company: r.company,
             title: r.title,
             mobileNumber: r.mobile_number || undefined,

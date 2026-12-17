@@ -46,6 +46,8 @@ export async function ensureContactsSchema(pool) {
     );
   `);
   await pool.query(`ALTER TABLE crm_deals ADD COLUMN IF NOT EXISTS contact_id VARCHAR(100);`).catch(() => {});
+  await pool.query(`ALTER TABLE crm_deals ADD COLUMN IF NOT EXISTS contact_name VARCHAR(255);`).catch(() => {});
+  await pool.query(`ALTER TABLE crm_deals ADD COLUMN IF NOT EXISTS contact_email VARCHAR(255);`).catch(() => {});
   schemaReady = true;
 }
 
@@ -96,7 +98,7 @@ function findContactMatchInList(list, { contactId, email, phone, company }) {
 
 function propagateContactToMemoryStores(normalizedContact, extraTargets) {
   if (!extraTargets) return;
-  const displayName =
+  const companyLabel =
     normalizedContact.company && normalizedContact.company !== 'Enterprise'
       ? normalizedContact.company
       : normalizedContact.name;
@@ -108,8 +110,9 @@ function propagateContactToMemoryStores(normalizedContact, extraTargets) {
       if (d && d.contactId === normalizedContact.id) {
         extraTargets.deals[i] = {
           ...d,
-          company: displayName,
+          company: companyLabel,
           contactName: normalizedContact.name,
+          ...(normalizedContact.email ? { contactEmail: normalizedContact.email } : {}),
           ...(validPhone ? { mobileNumber: validPhone } : {})
         };
       }
@@ -122,7 +125,7 @@ function propagateContactToMemoryStores(normalizedContact, extraTargets) {
       if (entry && entry.contactId === normalizedContact.id) {
         extraTargets.ledger[i] = {
           ...entry,
-          entity: displayName
+          entity: companyLabel
         };
       }
     }
@@ -203,7 +206,7 @@ export async function upsertContactRecord(
         if (idxAfter >= 0) memoryContacts[idxAfter] = normalized;
         if (payload.propagate !== false) {
           propagateContactToMemoryStores(normalized, extraTargets);
-          const displayName =
+          const companyLabel =
             normalized.company && normalized.company !== 'Enterprise'
               ? normalized.company
               : normalized.name;
@@ -213,16 +216,18 @@ export async function upsertContactRecord(
               `
               UPDATE crm_deals
               SET company = $2,
-                  mobile_number = CASE WHEN $3 <> '' THEN $3 ELSE mobile_number END
+                  contact_name = $3,
+                  contact_email = CASE WHEN $4 <> '' THEN $4 ELSE contact_email END,
+                  mobile_number = CASE WHEN $5 <> '' THEN $5 ELSE mobile_number END
               WHERE contact_id = $1;
             `,
-              [normalized.id, displayName, validPhone]
+              [normalized.id, companyLabel, normalized.name, normalized.email || '', validPhone]
             )
             .catch(() => {});
           await pool
             .query(
               `UPDATE ledger_entries SET entity = $2 WHERE contact_id = $1;`,
-              [normalized.id, displayName]
+              [normalized.id, companyLabel]
             )
             .catch(() => {});
         }
@@ -304,26 +309,23 @@ export async function resolveOrCreateContactForDeal(pool, dealPayload, memoryCon
   });
 
   if (match) {
-    const prevCompNorm = String(dealPayload.prevCompany || '').trim().toLowerCase();
-    const curCompNorm = String(match.company || '').trim().toLowerCase();
-    const curNameNorm = String(match.name || '').trim().toLowerCase();
-
     const incomingCompany = String(dealPayload.company || '').trim();
-    const shouldSyncContact = Boolean(dealPayload.syncContact) && Boolean(incomingCompany);
-    const shouldUpdateName =
-      shouldSyncContact && Boolean(curNameNorm) && (curNameNorm === curCompNorm || curNameNorm === prevCompNorm);
+    const incomingContactName = String(dealPayload.contactName || '').trim();
+    const shouldSyncContact = Boolean(dealPayload.syncContact);
 
+    const needsCompany = shouldSyncContact && Boolean(incomingCompany) && incomingCompany !== match.company;
+    const needsContactName = shouldSyncContact && Boolean(incomingContactName) && incomingContactName !== match.name;
     const needsPhone =
       (isPlaceholderPhone(match.phone) || shouldSyncContact) && !isPlaceholderPhone(dealPayload.mobileNumber);
     const needsEmail = !String(match.email || '').trim() && String(dealPayload.contactEmail || '').trim();
 
-    if (shouldSyncContact || needsPhone || needsEmail) {
+    if (needsCompany || needsContactName || needsPhone || needsEmail) {
       await upsertContactRecord(
         pool,
         {
           ...match,
-          name: shouldUpdateName ? incomingCompany : match.name,
-          company: shouldSyncContact ? incomingCompany : match.company,
+          name: needsContactName ? incomingContactName : match.name,
+          company: needsCompany ? incomingCompany : match.company,
           phone: needsPhone ? String(dealPayload.mobileNumber).trim() : match.phone,
           email: needsEmail ? String(dealPayload.contactEmail).trim() : match.email,
           propagate: false

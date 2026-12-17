@@ -10,6 +10,14 @@ import {
   UserCheck
 } from 'lucide-react';
 import { SpotlightCard } from '@/components/ui/SpotlightCard';
+import {
+  EnterpriseModal,
+  PORTAL_BTN_PRIMARY,
+  PORTAL_BTN_SECONDARY,
+  PORTAL_INPUT,
+  PORTAL_LABEL,
+  PORTAL_SELECT
+} from '@/components/ui/PortalPrimitives';
 import { auditLogService } from '@/services/auditLogService';
 import {
   CONTACTS_UPDATED_EVENT,
@@ -364,142 +372,132 @@ export const AccountsApp: React.FC = () => {
       )}
 
       {/* Add Transaction Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-10 sm:pt-16 pb-12 bg-slate-950/85 backdrop-blur-md animate-fade-in overflow-y-auto">
-          <div className="w-full max-w-md rounded-2xl bg-[#090f1a] border border-[#1f2d40] p-6 space-y-4 shadow-2xl shadow-cyan-950/40">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                <Receipt className="w-4 h-4 text-cyan-400" />
-                Record Treasury Transaction
-              </h4>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 hover:text-white p-1"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddTransaction} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1 flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Linked Customer / Contact (Optional)</span>
-                </label>
-                <select
-                  value={contactId}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    setContactId(id);
-                    const found = contacts.find((c) => c.id === id);
-                    if (found && !entity.trim()) {
-                      setEntity(found.company || found.name);
-                    }
-                  }}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
-                >
-                  <option value="">General Company Treasury (Unlinked)</option>
-                  {contacts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} — {c.company}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1">Entity / Client / Vendor</label>
-                <input
-                  type="text"
-                  required
-                  value={entity}
-                  onChange={(e) => setEntity(e.target.value)}
-                  placeholder="e.g. Acme Corp or AWS Services"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1">Transaction Type</label>
-                  <select
-                    value={type}
-                    onChange={(e) => setType(e.target.value as 'Inflow' | 'Outflow')}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-cyan-500"
-                  >
-                    <option value="Inflow">Inflow (Receivable)</option>
-                    <option value="Outflow">Outflow (Payable)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1">Amount ($ USD)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="e.g. 5000.00"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1">Category</label>
-                <input
-                  type="text"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  placeholder="e.g. Enterprise License or Cloud Hosting"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1">Status</label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as LedgerEntry['status'])}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-cyan-500"
-                  >
-                    <option value="Settled">Settled</option>
-                    <option value="Pending Wire">Pending Wire</option>
-                    <option value="Scheduled">Scheduled</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1">Reference ID</label>
-                  <input
-                    type="text"
-                    value={ref}
-                    onChange={(e) => setRef(e.target.value)}
-                    placeholder="e.g. INV-1001"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-400 hover:text-white text-xs font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold shadow-md shadow-cyan-500/20"
-                >
-                  Save Transaction
-                </button>
-              </div>
-            </form>
-          </div>
+      <EnterpriseModal
+        open={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        maxWidthClass="max-w-md"
+      >
+        <div className="flex items-center justify-between pb-3.5 border-b border-white/[0.07]">
+          <h4 className="text-base font-bold text-white flex items-center gap-2 tracking-tight">
+            <Receipt className="w-4 h-4 text-cyan-400" />
+            Record Treasury Transaction
+          </h4>
+          <button
+            onClick={() => setIsAddModalOpen(false)}
+            className="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-white/[0.06] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-      )}
+
+        <form onSubmit={handleAddTransaction} className="space-y-3.5">
+          <div>
+            <label className={PORTAL_LABEL}>Linked Customer / Contact (Optional)</label>
+            <select
+              value={contactId}
+              onChange={(e) => {
+                const id = e.target.value;
+                setContactId(id);
+                const found = contacts.find((c) => c.id === id);
+                if (found && !entity.trim()) {
+                  setEntity(found.company || found.name);
+                }
+              }}
+              className={PORTAL_SELECT}
+            >
+              <option value="">General Company Treasury (Unlinked)</option>
+              {contacts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} — {c.company}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className={PORTAL_LABEL}>Entity / Client / Vendor</label>
+            <input
+              type="text"
+              required
+              value={entity}
+              onChange={(e) => setEntity(e.target.value)}
+              placeholder="e.g. Acme Corp or AWS Services"
+              className={PORTAL_INPUT}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={PORTAL_LABEL}>Transaction Type</label>
+              <select
+                value={type}
+                onChange={(e) => setType(e.target.value as 'Inflow' | 'Outflow')}
+                className={PORTAL_SELECT}
+              >
+                <option value="Inflow">Inflow (Receivable)</option>
+                <option value="Outflow">Outflow (Payable)</option>
+              </select>
+            </div>
+            <div>
+              <label className={PORTAL_LABEL}>Amount ($ USD)</label>
+              <input
+                type="number"
+                step="0.01"
+                required
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="e.g. 5000.00"
+                className={`${PORTAL_INPUT} font-mono`}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className={PORTAL_LABEL}>Category</label>
+            <input
+              type="text"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              placeholder="e.g. Enterprise License or Cloud Hosting"
+              className={PORTAL_INPUT}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={PORTAL_LABEL}>Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as LedgerEntry['status'])}
+                className={PORTAL_SELECT}
+              >
+                <option value="Settled">Settled</option>
+                <option value="Pending Wire">Pending Wire</option>
+                <option value="Scheduled">Scheduled</option>
+              </select>
+            </div>
+            <div>
+              <label className={PORTAL_LABEL}>Reference ID</label>
+              <input
+                type="text"
+                value={ref}
+                onChange={(e) => setRef(e.target.value)}
+                placeholder="e.g. INV-1001"
+                className={`${PORTAL_INPUT} font-mono`}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/[0.07]">
+            <button type="button" onClick={() => setIsAddModalOpen(false)} className={PORTAL_BTN_SECONDARY}>
+              Cancel
+            </button>
+            <button type="submit" className={PORTAL_BTN_PRIMARY}>
+              Save Transaction
+            </button>
+          </div>
+        </form>
+      </EnterpriseModal>
     </div>
   );
 };

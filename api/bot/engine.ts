@@ -448,13 +448,15 @@ export async function processBotMessage(params: {
         }
         await pool.query(
           `
-          INSERT INTO crm_deals (id, contact_id, company, title, mobile_number, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          INSERT INTO crm_deals (id, contact_id, contact_name, contact_email, company, title, mobile_number, amount, stage, probability, date, assignee, avatar_color, assignee_color, is_hot)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
           ON CONFLICT (id) DO NOTHING;
         `,
           [
             createdDeal.id,
             createdDeal.contactId || null,
+            createdDeal.contactName || null,
+            createdDeal.contactEmail || null,
             createdDeal.company,
             createdDeal.title,
             createdDeal.mobileNumber || null,

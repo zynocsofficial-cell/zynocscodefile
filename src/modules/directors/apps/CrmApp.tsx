@@ -25,6 +25,16 @@ import {
 } from 'lucide-react';
 import { auditLogService } from '@/services/auditLogService';
 import {
+  EnterpriseModal,
+  PORTAL_BTN_DANGER,
+  PORTAL_BTN_PRIMARY,
+  PORTAL_BTN_SECONDARY,
+  PORTAL_INPUT,
+  PORTAL_INSET,
+  PORTAL_LABEL,
+  PORTAL_SELECT
+} from '@/components/ui/PortalPrimitives';
+import {
   CRM_STORAGE_KEY,
   CRM_UPDATED_EVENT,
   deleteDealFromBackend,
@@ -165,6 +175,7 @@ export const CrmApp: React.FC = () => {
 
   // Selected deal for inspection modal
   const [activeDeal, setActiveDeal] = useState<CrmDeal | null>(null);
+  const [editContactName, setEditContactName] = useState('');
   const [editCompany, setEditCompany] = useState('');
   const [editTitle, setEditTitle] = useState('');
   const [isEditingHeader, setIsEditingHeader] = useState(false);
@@ -176,6 +187,7 @@ export const CrmApp: React.FC = () => {
   // Create deal modal state
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [newContactId, setNewContactId] = useState('');
+  const [newContactName, setNewContactName] = useState('');
   const [newCompany, setNewCompany] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [newMobileNumber, setNewMobileNumber] = useState('');
@@ -186,11 +198,6 @@ export const CrmApp: React.FC = () => {
 
   useEffect(() => {
     if (activeDeal) {
-      setEditCompany(activeDeal.company || '');
-      setEditTitle(activeDeal.title || '');
-      setIsEditingHeader(false);
-      setEditAmount(activeDeal.amount > 0 ? String(activeDeal.amount) : '');
-      setEditMobile(activeDeal.mobileNumber || '');
       const matched = findMatchingLocalContact(
         {
           contactId: activeDeal.contactId,
@@ -199,6 +206,12 @@ export const CrmApp: React.FC = () => {
         },
         contactsRef.current
       );
+      setEditContactName(activeDeal.contactName || matched?.name || '');
+      setEditCompany(activeDeal.company || '');
+      setEditTitle(activeDeal.title || '');
+      setIsEditingHeader(false);
+      setEditAmount(activeDeal.amount > 0 ? String(activeDeal.amount) : '');
+      setEditMobile(activeDeal.mobileNumber || '');
       setEditContactId(activeDeal.contactId || matched?.id || '');
       setEditSaved(false);
     }
@@ -278,11 +291,13 @@ export const CrmApp: React.FC = () => {
       if (
         updatedActive &&
         (updatedActive.company !== activeDeal.company ||
+          updatedActive.contactName !== activeDeal.contactName ||
           updatedActive.title !== activeDeal.title ||
           updatedActive.mobileNumber !== activeDeal.mobileNumber ||
           updatedActive.contactId !== activeDeal.contactId)
       ) {
         setActiveDeal(updatedActive);
+        setEditContactName(updatedActive.contactName || '');
         setEditCompany(updatedActive.company || '');
         setEditTitle(updatedActive.title || '');
         if (updatedActive.contactId) setEditContactId(updatedActive.contactId);
@@ -398,6 +413,7 @@ export const CrmApp: React.FC = () => {
   const commitActiveDealEdits = async () => {
     if (!activeDeal) return;
 
+    const nextContactName = editContactName.trim();
     const nextCompany = editCompany.trim() || activeDeal.company;
     const nextTitle = editTitle.trim() || activeDeal.title;
     const parsed = parseFloat(editAmount);
@@ -418,6 +434,7 @@ export const CrmApp: React.FC = () => {
 
     const updatedDeal: CrmDeal = {
       ...activeDeal,
+      contactName: nextContactName || activeDeal.contactName,
       company: nextCompany,
       title: nextTitle,
       amount: nextAmount,
@@ -429,6 +446,7 @@ export const CrmApp: React.FC = () => {
     dealsRef.current = nextDeals;
     setDeals(nextDeals);
     setActiveDeal(updatedDeal);
+    setEditContactName(updatedDeal.contactName || '');
     setEditCompany(nextCompany);
     setEditTitle(nextTitle);
     if (targetContactId) setEditContactId(targetContactId);
@@ -447,7 +465,13 @@ export const CrmApp: React.FC = () => {
       action: 'DEAL_UPDATED',
       entity: `CrmDeal #${updatedDeal.company}`,
       summary: `Updated deal '${updatedDeal.company} - ${updatedDeal.title}' (${formatDealUsd(nextAmount)})`,
-      details: { company: nextCompany, title: nextTitle, amount: nextAmount, ...(nextMobile ? { mobileNumber: nextMobile } : {}) },
+      details: {
+        ...(nextContactName ? { contactName: nextContactName } : {}),
+        company: nextCompany,
+        title: nextTitle,
+        amount: nextAmount,
+        ...(nextMobile ? { mobileNumber: nextMobile } : {})
+      },
       node: 'work.zynocs.com',
       severity: 'INFO'
     });
@@ -455,10 +479,11 @@ export const CrmApp: React.FC = () => {
     setEditSaved(true);
     setTimeout(() => setEditSaved(false), 2000);
 
-    // Sync Contact FIRST, then Deal sequentially so backend /api/contacts & /api/crm/leads never race
+    // Sync Contact FIRST (updating Contact Name & Company independently), then Deal sequentially
     if (targetContactId) {
       await syncContactFromDealEdit({
         contactId: targetContactId,
+        nextContactName: nextContactName || undefined,
         prevCompany: activeDeal.company,
         nextCompany,
         nextMobile,
@@ -498,6 +523,7 @@ export const CrmApp: React.FC = () => {
     const isMK = newAssignee === 'MK';
 
     const trimmedMobile = newMobileNumber.trim();
+    const trimmedContactName = newContactName.trim();
     const chosenContact = newContactId
       ? contactsRef.current.find((c) => c.id === newContactId)
       : findMatchingLocalContact(
@@ -508,7 +534,7 @@ export const CrmApp: React.FC = () => {
     const newDealItem: CrmDeal = {
       id: `deal-${Date.now()}`,
       contactId: chosenContact?.id || (newContactId || undefined),
-      contactName: chosenContact?.name,
+      contactName: trimmedContactName || chosenContact?.name || undefined,
       contactEmail: chosenContact?.email,
       company: newCompany.trim(),
       title: newTitle.trim(),
@@ -548,6 +574,7 @@ export const CrmApp: React.FC = () => {
 
     setCreateModalOpen(false);
     setNewContactId('');
+    setNewContactName('');
     setNewCompany('');
     setNewTitle('');
     setNewMobileNumber('');
@@ -855,11 +882,12 @@ export const CrmApp: React.FC = () => {
                         const linkedContact = deal.contactId
                           ? contacts.find((c) => c.id === deal.contactId)
                           : undefined;
-                        if (!linkedContact) return null;
+                        const contactDisplay = deal.contactName || linkedContact?.name;
+                        if (!contactDisplay) return null;
                         return (
                           <div className="flex items-center gap-1.5 text-[10px] font-mono text-cyan-300/90 mt-1 truncate">
                             <UserCheck className="w-3 h-3 text-cyan-400 shrink-0" />
-                            <span className="truncate">Contact: {linkedContact.name}</span>
+                            <span className="truncate">{contactDisplay}</span>
                           </div>
                         );
                       })()}
@@ -926,471 +954,517 @@ export const CrmApp: React.FC = () => {
       </div>
 
       {/* ========================================================================= */}
-      {/* INSPECT / EDIT DEAL MODAL */}
+      {/* INSPECT / EDIT DEAL MODAL (Enterprise Obsidian Glass Standard) */}
       {/* ========================================================================= */}
-      {activeDeal && (
-        <div
-          onClick={() => setActiveDeal(null)}
-          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-end sm:items-center justify-center p-2.5 sm:p-4 overflow-y-auto animate-fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="p-4 sm:p-7 rounded-2xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto space-y-4 sm:space-y-5 shadow-cyan-950/40 relative"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3 min-w-0 flex-1">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold shadow-md shrink-0 ${activeDeal.avatarColor}`}>
-                  {(isEditingHeader ? editCompany : activeDeal.company).charAt(0) || 'D'}
-                </div>
+      <EnterpriseModal
+        open={Boolean(activeDeal)}
+        onClose={() => setActiveDeal(null)}
+        maxWidthClass="max-w-xl"
+      >
+        {activeDeal && (() => {
+          const linkedContactObj =
+            contacts.find((c) => c.id === (editContactId || activeDeal.contactId)) ||
+            findMatchingLocalContact({ phone: activeDeal.mobileNumber, company: activeDeal.company }, contacts);
+          const displayContactLabel =
+            activeDeal.contactName || linkedContactObj?.name || 'Add Contact Name';
 
-                {isEditingHeader ? (
-                  <div className="min-w-0 flex-1 space-y-2 bg-[#0e1724] p-3 rounded-xl border border-teal-500/30">
-                    <div>
-                      <label className="text-[10px] font-mono text-slate-400 uppercase block mb-1">
-                        Client / Company Name
-                      </label>
-                      <input
-                        type="text"
-                        value={editCompany}
-                        onChange={(e) => setEditCompany(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void commitActiveDealEdits();
-                          } else if (e.key === 'Escape') {
-                            setEditCompany(activeDeal.company);
-                            setEditTitle(activeDeal.title);
-                            setIsEditingHeader(false);
-                          }
-                        }}
-                        autoFocus
-                        placeholder="Client or company name"
-                        className="w-full bg-[#090f1a] border border-[#1f2d40] rounded-lg px-2.5 py-1.5 text-sm font-bold text-white focus:outline-none focus:border-[#14b8a6]"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-mono text-slate-400 uppercase block mb-1">
-                        Requirement / Deal Title
-                      </label>
-                      <input
-                        type="text"
-                        value={editTitle}
-                        onChange={(e) => setEditTitle(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void commitActiveDealEdits();
-                          } else if (e.key === 'Escape') {
-                            setEditCompany(activeDeal.company);
-                            setEditTitle(activeDeal.title);
-                            setIsEditingHeader(false);
-                          }
-                        }}
-                        placeholder="Project requirement or scope"
-                        className="w-full bg-[#090f1a] border border-[#1f2d40] rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-[#14b8a6]"
-                      />
-                    </div>
-                    <div className="flex items-center justify-end gap-2 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditCompany(activeDeal.company);
-                          setEditTitle(activeDeal.title);
-                          setIsEditingHeader(false);
-                        }}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-mono text-slate-400 hover:text-white cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void commitActiveDealEdits()}
-                        className="px-3 py-1 rounded-lg bg-[#14b8a6] hover:bg-[#0d9488] text-slate-950 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                      >
-                        <Check className="w-3 h-3" />
-                        <span>Save</span>
-                      </button>
-                    </div>
+          return (
+            <>
+              {/* Top Modal Header */}
+              <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/[0.07]">
+                <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                  <div className={`w-11 h-11 rounded-2xl flex items-center justify-center text-sm font-bold shadow-lg ring-1 ring-white/10 shrink-0 ${activeDeal.avatarColor}`}>
+                    {(isEditingHeader ? editCompany : activeDeal.company).charAt(0).toUpperCase() || 'D'}
                   </div>
-                ) : (
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base sm:text-lg font-bold text-white leading-tight break-words">
-                        {activeDeal.company}
-                      </h3>
-                      <button
-                        type="button"
+
+                  {!isEditingHeader ? (
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-lg font-bold text-white tracking-tight leading-tight break-words">
+                          {activeDeal.company}
+                        </h3>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-cyan-500/10 text-cyan-300 border border-cyan-400/20">
+                          <UserCheck className="w-3 h-3" />
+                          <span>{displayContactLabel}</span>
+                        </span>
+                      </div>
+                      <p
                         onClick={() => setIsEditingHeader(true)}
-                        title="Edit name & requirement"
-                        aria-label="Edit deal name and requirement"
-                        className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-teal-500/20 text-slate-300 hover:text-teal-300 border border-slate-700/80 hover:border-teal-500/40 transition-all shrink-0 cursor-pointer"
+                        title="Click to edit deal details"
+                        className="text-xs text-slate-400 hover:text-slate-200 leading-relaxed break-words cursor-pointer transition-colors"
                       >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
+                        {activeDeal.title}
+                      </p>
                     </div>
-                    <span
-                      onClick={() => setIsEditingHeader(true)}
-                      title="Click to edit requirement"
-                      className="text-xs text-slate-400 hover:text-slate-200 font-mono block break-words mt-0.5 cursor-pointer transition-colors"
-                    >
-                      {activeDeal.title}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <button
-                onClick={() => setActiveDeal(null)}
-                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Stage Quick Switcher (All 6 Stages) */}
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-mono text-slate-400 uppercase tracking-wider block font-bold">
-                Move Stage:
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-1.5 sm:gap-1 bg-[#0e1724] p-1.5 sm:p-1 rounded-xl border border-[#1c293d]">
-                {COLUMNS.map((c) => (
-                  <button
-                    key={c.id}
-                    onClick={() => {
-                      handleQuickMove(activeDeal.id, c.id);
-                      setActiveDeal((prev) => prev ? { ...prev, stage: c.id, probability: c.defaultProbability } : null);
-                    }}
-                    className={`py-2 sm:py-1.5 px-1.5 text-[11px] sm:text-[10px] font-mono rounded-lg transition-all font-bold whitespace-nowrap cursor-pointer ${activeDeal.stage === c.id
-                        ? c.id === 'lost'
-                          ? 'bg-rose-500 text-white shadow-md shadow-rose-500/20'
-                          : 'bg-[#14b8a6] text-slate-950 shadow-md shadow-[#14b8a6]/20'
-                        : 'text-slate-400 hover:text-white hover:bg-slate-800'
-                      }`}
-                  >
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Deal Details & Inline Valuation / Contact Update Form */}
-            <form onSubmit={handleSaveDealEdits} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 sm:p-3.5 rounded-2xl bg-[#0e1724] border border-[#1c293d] text-xs font-mono">
-                <div>
-                  <label className="text-slate-400 block text-[10px] uppercase tracking-wider mb-1 font-bold">
-                    Deal Value (USD)
-                  </label>
-                  <div className="relative">
-                    <DollarSign className="w-3.5 h-3.5 text-emerald-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      value={editAmount}
-                      onChange={(e) => setEditAmount(e.target.value)}
-                      placeholder="Set value (e.g. 999)"
-                      className="w-full bg-[#090f1a] border border-[#1f2d40] rounded-xl pl-8 pr-2.5 py-2 text-sm sm:text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-[#14b8a6]"
-                    />
-                  </div>
-                  <span className="text-[10px] text-slate-500 mt-1 block">
-                    {parseFloat(editAmount) > 0 ? `${formatDealUsd(parseFloat(editAmount))} USD` : 'Pending valuation ($0)'}
-                  </span>
-                </div>
-
-                <div>
-                  <label className="text-slate-400 block text-[10px] uppercase tracking-wider mb-1 font-bold">
-                    Mobile / WhatsApp
-                  </label>
-                  <div className="relative">
-                    <Phone className="w-3.5 h-3.5 text-teal-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="tel"
-                      value={editMobile}
-                      onChange={(e) => setEditMobile(e.target.value)}
-                      placeholder="+91 98765 43210"
-                      className="w-full bg-[#090f1a] border border-[#1f2d40] rounded-xl pl-8 pr-2.5 py-2 text-sm sm:text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-[#14b8a6]"
-                    />
-                  </div>
-                  {activeDeal.mobileNumber && (
-                    <a
-                      href={`tel:${activeDeal.mobileNumber.replace(/[^\d+]/g, '')}`}
-                      className="inline-flex items-center gap-1 text-[10px] text-teal-400 hover:text-teal-300 mt-1"
-                    >
-                      <Phone className="w-2.5 h-2.5" />
-                      <span>Tap to call {activeDeal.mobileNumber}</span>
-                    </a>
+                  ) : (
+                    <div className="min-w-0 flex-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400 block">
+                        Editing Deal Identity
+                      </span>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        Contact Name, Company Name, and Deal Title stay cleanly separated.
+                      </p>
+                    </div>
                   )}
                 </div>
 
-                <div>
-                  <span className="text-slate-500 block text-[10px]">Win Probability</span>
-                  <span className={`text-sm font-bold block mt-0.5 ${activeDeal.stage === 'lost' ? 'text-rose-400' : 'text-[#2dd4bf]'}`}>
-                    {activeDeal.probability}%
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block text-[10px]">Target Date</span>
-                  <span className="text-xs sm:text-sm font-bold text-slate-200 block mt-0.5">{activeDeal.date}</span>
-                </div>
-                <div className="sm:col-span-2 pt-1 border-t border-[#182334]">
-                  <label className="text-slate-400 block text-[10px] uppercase tracking-wider mb-1 font-bold flex items-center gap-1.5">
-                    <UserCheck className="w-3 h-3 text-cyan-400" />
-                    <span>Linked Contact Profile</span>
-                  </label>
-                  <select
-                    value={editContactId}
-                    onChange={(e) => setEditContactId(e.target.value)}
-                    className="w-full bg-[#090f1a] border border-[#1f2d40] rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-[#14b8a6]"
+                <div className="flex items-center gap-2 shrink-0">
+                  {!isEditingHeader && (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingHeader(true)}
+                      title="Edit contact name, company & requirement"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.1] text-xs font-semibold text-slate-200 hover:text-white transition-all cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>Edit</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setActiveDeal(null)}
+                    className="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    aria-label="Close modal"
                   >
-                    <option value="">Auto-create / match contact on save</option>
-                    {contacts.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} — {c.company} {c.phone ? `(${c.phone})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2">
-                {editSaved && (
-                  <span className="text-xs font-mono text-emerald-400 flex items-center gap-1">
-                    <Check className="w-3.5 h-3.5" /> Saved to CRM
-                  </span>
-                )}
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-teal-300 border border-teal-500/30 text-xs font-bold transition-all cursor-pointer"
-                >
-                  Save Changes
-                </button>
+              {/* Clean 3-Field Inline Editor when Edit mode active */}
+              {isEditingHeader && (
+                <div className={`${PORTAL_INSET} p-4 space-y-3.5 animate-fade-in`}>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className={PORTAL_LABEL}>1. Contact Name</label>
+                      <div className="relative">
+                        <UserCheck className="w-3.5 h-3.5 text-cyan-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={editContactName}
+                          onChange={(e) => setEditContactName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void commitActiveDealEdits();
+                            } else if (e.key === 'Escape') {
+                              setEditContactName(activeDeal.contactName || linkedContactObj?.name || '');
+                              setEditCompany(activeDeal.company);
+                              setEditTitle(activeDeal.title);
+                              setIsEditingHeader(false);
+                            }
+                          }}
+                          autoFocus
+                          placeholder="e.g. Sarah Jenkins"
+                          className={`${PORTAL_INPUT} pl-9`}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className={PORTAL_LABEL}>2. Company Name</label>
+                      <div className="relative">
+                        <Building2 className="w-3.5 h-3.5 text-teal-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={editCompany}
+                          onChange={(e) => setEditCompany(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void commitActiveDealEdits();
+                            } else if (e.key === 'Escape') {
+                              setEditContactName(activeDeal.contactName || linkedContactObj?.name || '');
+                              setEditCompany(activeDeal.company);
+                              setEditTitle(activeDeal.title);
+                              setIsEditingHeader(false);
+                            }
+                          }}
+                          placeholder="e.g. Alphabet Inc."
+                          className={`${PORTAL_INPUT} pl-9`}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={PORTAL_LABEL}>3. Requirement / Deal Title</label>
+                    <input
+                      type="text"
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void commitActiveDealEdits();
+                        } else if (e.key === 'Escape') {
+                          setEditContactName(activeDeal.contactName || linkedContactObj?.name || '');
+                          setEditCompany(activeDeal.company);
+                          setEditTitle(activeDeal.title);
+                          setIsEditingHeader(false);
+                        }
+                      }}
+                      placeholder="e.g. Web Architecture & Enterprise Automation"
+                      className={PORTAL_INPUT}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditContactName(activeDeal.contactName || linkedContactObj?.name || '');
+                        setEditCompany(activeDeal.company);
+                        setEditTitle(activeDeal.title);
+                        setIsEditingHeader(false);
+                      }}
+                      className={PORTAL_BTN_SECONDARY}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void commitActiveDealEdits()}
+                      className={PORTAL_BTN_PRIMARY}
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Apply Changes</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Stage Quick Switcher (All 6 Stages) */}
+              <div className="space-y-2">
+                <span className={PORTAL_LABEL}>Pipeline Stage</span>
+                <div className={`grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-1.5 ${PORTAL_INSET} p-1.5`}>
+                  {COLUMNS.map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => {
+                        handleQuickMove(activeDeal.id, c.id);
+                        setActiveDeal((prev) => prev ? { ...prev, stage: c.id, probability: c.defaultProbability } : null);
+                      }}
+                      className={`py-2 sm:py-1.5 px-1.5 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                        activeDeal.stage === c.id
+                          ? c.id === 'lost'
+                            ? 'bg-rose-500 text-white shadow-md shadow-rose-500/25'
+                            : 'bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 font-bold shadow-md shadow-cyan-500/25'
+                          : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </form>
 
-            {/* Actions */}
-            <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-              <button
-                onClick={() => handleDeleteDeal(activeDeal.id)}
-                className="px-4 py-2.5 sm:py-2 rounded-xl bg-red-950/40 hover:bg-red-900/40 text-red-400 border border-red-500/30 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete Deal</span>
-              </button>
+              {/* Deal Details & Inline Valuation / Contact Update Form */}
+              <form onSubmit={handleSaveDealEdits} className="space-y-4">
+                <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 ${PORTAL_INSET}`}>
+                  <div>
+                    <label className={PORTAL_LABEL}>Deal Value (USD)</label>
+                    <div className="relative">
+                      <DollarSign className="w-3.5 h-3.5 text-emerald-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={editAmount}
+                        onChange={(e) => setEditAmount(e.target.value)}
+                        placeholder="Set value (e.g. 999)"
+                        className={`${PORTAL_INPUT} pl-8 font-mono`}
+                      />
+                    </div>
+                    <span className="text-[11px] text-slate-500 mt-1.5 block font-mono">
+                      {parseFloat(editAmount) > 0 ? `${formatDealUsd(parseFloat(editAmount))} USD` : 'Pending valuation ($0)'}
+                    </span>
+                  </div>
 
-              <button
-                onClick={() => setActiveDeal(null)}
-                className="px-5 py-2.5 sm:py-2 rounded-xl bg-[#14b8a6] hover:bg-[#0d9488] text-slate-950 font-bold text-xs shadow-md shadow-[#14b8a6]/25 transition-all cursor-pointer text-center"
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                  <div>
+                    <label className={PORTAL_LABEL}>Mobile / WhatsApp</label>
+                    <div className="relative">
+                      <Phone className="w-3.5 h-3.5 text-teal-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="tel"
+                        value={editMobile}
+                        onChange={(e) => setEditMobile(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        className={`${PORTAL_INPUT} pl-8 font-mono`}
+                      />
+                    </div>
+                    {activeDeal.mobileNumber && (
+                      <a
+                        href={`tel:${activeDeal.mobileNumber.replace(/[^\d+]/g, '')}`}
+                        className="inline-flex items-center gap-1 text-[11px] text-teal-400 hover:text-teal-300 mt-1.5"
+                      >
+                        <Phone className="w-3 h-3" />
+                        <span>Call {activeDeal.mobileNumber}</span>
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/[0.05]">
+                    <span className="text-slate-500 block text-[10px] uppercase tracking-wider">Win Probability</span>
+                    <span className={`text-sm font-bold font-mono block mt-0.5 ${activeDeal.stage === 'lost' ? 'text-rose-400' : 'text-teal-300'}`}>
+                      {activeDeal.probability}%
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/[0.05]">
+                    <span className="text-slate-500 block text-[10px] uppercase tracking-wider">Target Date</span>
+                    <span className="text-sm font-semibold text-slate-200 block mt-0.5">{activeDeal.date}</span>
+                  </div>
+
+                  <div className="sm:col-span-2 pt-2 border-t border-white/[0.06]">
+                    <label className={PORTAL_LABEL}>Linked Contact Profile</label>
+                    <select
+                      value={editContactId}
+                      onChange={(e) => {
+                        const chosen = contacts.find((c) => c.id === e.target.value);
+                        setEditContactId(e.target.value);
+                        if (chosen) {
+                          setEditContactName(chosen.name);
+                          if (chosen.company && chosen.company !== 'Enterprise') setEditCompany(chosen.company);
+                          if (chosen.phone) setEditMobile(chosen.phone);
+                        }
+                      }}
+                      className={PORTAL_SELECT}
+                    >
+                      <option value="">Auto-create / match contact on save</option>
+                      {contacts.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} — {c.company} {c.phone ? `(${c.phone})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteDeal(activeDeal.id)}
+                    className={PORTAL_BTN_DANGER}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Deal</span>
+                  </button>
+
+                  <div className="flex items-center justify-end gap-2.5">
+                    {editSaved && (
+                      <span className="text-xs font-medium text-emerald-400 flex items-center gap-1">
+                        <Check className="w-3.5 h-3.5" /> Saved
+                      </span>
+                    )}
+                    <button type="submit" className={PORTAL_BTN_SECONDARY}>
+                      Save Changes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveDeal(null)}
+                      className={PORTAL_BTN_PRIMARY}
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </>
+          );
+        })()}
+      </EnterpriseModal>
 
       {/* ========================================================================= */}
       {/* CREATE NEW DEAL MODAL */}
       {/* ========================================================================= */}
-      {createModalOpen && (
-        <div
-          onClick={() => setCreateModalOpen(false)}
-          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-end sm:items-center justify-center p-2.5 sm:p-4 overflow-y-auto animate-fade-in"
-        >
-          <form
-            onSubmit={handleCreateDeal}
-            onClick={(e) => e.stopPropagation()}
-            className="p-4 sm:p-7 rounded-2xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto space-y-4 sm:space-y-5 shadow-cyan-950/40 relative animate-scale-in"
-          >
-            {/* Header */}
-            <div className="flex items-start justify-between gap-3 pb-3.5 sm:pb-4 border-b border-[#141e2e]">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-[#14b8a6] shrink-0">
-                  <Building2 className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">Create New Client Deal</h3>
-                  <p className="text-[11px] sm:text-xs text-slate-400">Record a new enterprise client account into the active pipeline.</p>
-                </div>
+      <EnterpriseModal
+        open={createModalOpen}
+        onClose={() => setCreateModalOpen(false)}
+        maxWidthClass="max-w-lg"
+      >
+        <form onSubmit={handleCreateDeal} className="space-y-4">
+          {/* Header */}
+          <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.07]">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-cyan-400/10 border border-cyan-400/20 flex items-center justify-center text-cyan-300 shrink-0">
+                <Building2 className="w-5 h-5" />
               </div>
-              <button
-                type="button"
-                onClick={() => setCreateModalOpen(false)}
-                className="text-slate-400 hover:text-white p-1.5 sm:p-1 rounded-lg hover:bg-slate-800/60 transition-colors shrink-0 cursor-pointer"
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-white tracking-tight">Create New Client Deal</h3>
+                <p className="text-xs text-slate-400">Record separated contact person, company account, and deal scope.</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCreateModalOpen(false)}
+              className="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-white/[0.06] transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Inputs */}
+          <div className="space-y-3.5">
+            <div>
+              <label className={PORTAL_LABEL}>Link Existing Contact (Optional)</label>
+              <select
+                value={newContactId}
+                onChange={(e) => {
+                  const selectedId = e.target.value;
+                  setNewContactId(selectedId);
+                  const found = contacts.find((c) => c.id === selectedId);
+                  if (found) {
+                    if (!newContactName.trim()) setNewContactName(found.name);
+                    if (!newCompany.trim()) setNewCompany(found.company || found.name);
+                    if (!newMobileNumber.trim() && found.phone && found.phone !== 'Intake via Web Form') {
+                      setNewMobileNumber(found.phone);
+                    }
+                  }
+                }}
+                className={PORTAL_SELECT}
               >
-                <X className="w-5 h-5" />
-              </button>
+                <option value="">Auto-create / match contact from details below</option>
+                {contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} — {c.company} {c.phone ? `(${c.phone})` : ''}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {/* Inputs */}
-            <div className="space-y-3.5 sm:space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Link Customer Contact</span>
-                </label>
-                <select
-                  value={newContactId}
-                  onChange={(e) => {
-                    const selectedId = e.target.value;
-                    setNewContactId(selectedId);
-                    const found = contacts.find((c) => c.id === selectedId);
-                    if (found) {
-                      if (!newCompany.trim()) setNewCompany(found.company || found.name);
-                      if (!newMobileNumber.trim() && found.phone && found.phone !== 'Intake via Web Form') {
-                        setNewMobileNumber(found.phone);
-                      }
-                    }
-                  }}
-                  className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl px-3.5 py-2.5 text-sm sm:text-xs text-white font-mono focus:outline-none focus:border-[#14b8a6]"
-                >
-                  <option value="">Auto-create / match contact from details below</option>
-                  {contacts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} — {c.company} {c.phone ? `(${c.phone})` : ''}
-                    </option>
-                  ))}
-                </select>
+                <label className={PORTAL_LABEL}>1. Contact Name</label>
+                <div className="relative">
+                  <UserCheck className="w-4 h-4 text-cyan-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={newContactName}
+                    onChange={(e) => setNewContactName(e.target.value)}
+                    placeholder="e.g. Sarah Jenkins"
+                    className={`${PORTAL_INPUT} pl-10`}
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Client / Company Name <span className="text-teal-400">*</span>
+                <label className={PORTAL_LABEL}>
+                  2. Company Name <span className="text-cyan-400">*</span>
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <Building2 className="w-4 h-4" />
-                  </div>
+                  <Building2 className="w-4 h-4 text-teal-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     required
                     value={newCompany}
                     onChange={(e) => setNewCompany(e.target.value)}
                     placeholder="e.g. Acme Corporation"
-                    className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl pl-10 pr-3.5 py-2.5 text-sm sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all"
+                    className={`${PORTAL_INPUT} pl-10`}
                   />
                 </div>
               </div>
+            </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Mobile Number
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <Phone className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="tel"
-                    value={newMobileNumber}
-                    onChange={(e) => setNewMobileNumber(e.target.value)}
-                    placeholder="e.g. +91 98765 43210"
-                    className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl pl-10 pr-3.5 py-2.5 text-sm sm:text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Deal Scope / Project Title <span className="text-teal-400">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g. Enterprise Cloud & AI Infrastructure Modernization"
-                  className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl px-3.5 py-2.5 text-sm sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Deal Value (USD)
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                      <DollarSign className="w-4 h-4 text-emerald-400" />
-                    </div>
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      value={newAmount}
-                      onChange={(e) => setNewAmount(e.target.value)}
-                      placeholder="0 (optional, e.g. 999)"
-                      className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl pl-10 pr-3.5 py-2.5 text-sm sm:text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all"
-                    />
-                  </div>
-                  <span className="text-[10px] text-slate-500 font-mono mt-1 block">Leave blank for Pending Value, or enter exact USD (e.g. 999)</span>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Pipeline Stage
-                  </label>
-                  <select
-                    value={newStage}
-                    onChange={(e) => setNewStage(e.target.value as StageId)}
-                    className="w-full bg-[#0c1524] border border-[#1c293d] rounded-xl px-3.5 py-2.5 text-sm sm:text-xs text-white focus:outline-none focus:border-[#14b8a6] focus:ring-1 focus:ring-[#14b8a6]/25 transition-all cursor-pointer"
-                  >
-                    {COLUMNS.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label} ({c.defaultProbability}%)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Priority Toggle Card */}
-              <label
-                htmlFor="hotDeal"
-                className={`flex items-center justify-between gap-3 p-3 sm:p-3.5 rounded-xl border transition-all cursor-pointer ${newIsHot
-                    ? 'bg-amber-500/10 border-amber-500/30'
-                    : 'bg-[#0c1524] border-[#1c293d] hover:border-slate-700'
-                  }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${newIsHot ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-800 text-slate-400'
-                    }`}>
-                    <Flame className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-white">Mark as High-Priority / Hot Deal</div>
-                    <div className="text-[11px] text-slate-400">Highlights this deal with priority badges on executive telemetry</div>
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  id="hotDeal"
-                  checked={newIsHot}
-                  onChange={(e) => setNewIsHot(e.target.checked)}
-                  className="w-4 h-4 rounded bg-[#090f1a] border-slate-700 text-amber-500 focus:ring-0 focus:ring-offset-0 cursor-pointer shrink-0"
-                />
+            <div>
+              <label className={PORTAL_LABEL}>
+                3. Deal Scope / Project Title <span className="text-cyan-400">*</span>
               </label>
+              <input
+                type="text"
+                required
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="e.g. Enterprise Cloud & AI Infrastructure Modernization"
+                className={PORTAL_INPUT}
+              />
             </div>
 
-            {/* Actions */}
-            <div className="pt-3 border-t border-[#141e2e] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3">
-              <button
-                type="button"
-                onClick={() => setCreateModalOpen(false)}
-                className="px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-semibold transition-all text-center cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-teal-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                Add Deal to Pipeline
-              </button>
+            <div>
+              <label className={PORTAL_LABEL}>Mobile / WhatsApp Number</label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-emerald-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="tel"
+                  value={newMobileNumber}
+                  onChange={(e) => setNewMobileNumber(e.target.value)}
+                  placeholder="e.g. +91 98765 43210"
+                  className={`${PORTAL_INPUT} pl-10 font-mono`}
+                />
+              </div>
             </div>
-          </form>
-        </div>
-      )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className={PORTAL_LABEL}>Deal Value (USD)</label>
+                <div className="relative">
+                  <DollarSign className="w-4 h-4 text-emerald-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={newAmount}
+                    onChange={(e) => setNewAmount(e.target.value)}
+                    placeholder="0 (optional, e.g. 999)"
+                    className={`${PORTAL_INPUT} pl-10 font-mono`}
+                  />
+                </div>
+                <span className="text-[10px] text-slate-500 font-mono mt-1 block">Leave blank for Pending Value, or enter exact USD</span>
+              </div>
+
+              <div>
+                <label className={PORTAL_LABEL}>Pipeline Stage</label>
+                <select
+                  value={newStage}
+                  onChange={(e) => setNewStage(e.target.value as StageId)}
+                  className={PORTAL_SELECT}
+                >
+                  {COLUMNS.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label} ({c.defaultProbability}%)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Priority Toggle Card */}
+            <label
+              htmlFor="hotDeal"
+              className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all cursor-pointer ${
+                newIsHot
+                  ? 'bg-amber-500/10 border-amber-400/30'
+                  : 'bg-[#060B15] border-white/[0.08] hover:border-white/[0.16]'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${newIsHot ? 'bg-amber-500/20 text-amber-400' : 'bg-white/[0.04] text-slate-400'}`}>
+                  <Flame className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-white">Mark as High-Priority / Hot Deal</div>
+                  <div className="text-[11px] text-slate-400">Highlights this deal with priority badges on executive telemetry</div>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                id="hotDeal"
+                checked={newIsHot}
+                onChange={(e) => setNewIsHot(e.target.checked)}
+                className="w-4 h-4 rounded bg-[#090f1a] border-slate-700 text-amber-500 focus:ring-0 focus:ring-offset-0 cursor-pointer shrink-0"
+              />
+            </label>
+          </div>
+
+          <div className="pt-3 border-t border-white/[0.07] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+            <button type="button" onClick={() => setCreateModalOpen(false)} className={PORTAL_BTN_SECONDARY}>
+              Cancel
+            </button>
+            <button type="submit" className={PORTAL_BTN_PRIMARY}>
+              <Plus className="w-4 h-4" />
+              <span>Add Deal to Pipeline</span>
+            </button>
+          </div>
+        </form>
+      </EnterpriseModal>
 
       {/* ========================================================================= */}
       {/* FLOATING "MOVE TO" POPOVER MENU (Triggered by Card ••• Button) */}

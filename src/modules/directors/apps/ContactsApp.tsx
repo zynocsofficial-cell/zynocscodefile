@@ -23,6 +23,16 @@ import {
 } from 'lucide-react';
 import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import {
+  EnterpriseModal,
+  PORTAL_BTN_PRIMARY,
+  PORTAL_BTN_SECONDARY,
+  PORTAL_INPUT,
+  PORTAL_INSET,
+  PORTAL_LABEL,
+  PORTAL_SELECT,
+  PORTAL_SURFACE
+} from '@/components/ui/PortalPrimitives';
+import {
   CONTACTS_UPDATED_EVENT,
   deleteContactFromBackend,
   fetchAndMergeBackendContacts,
@@ -338,25 +348,8 @@ export const ContactsApp: React.FC = () => {
     e.preventDefault();
     if (!activeContact) return;
 
-    const rawName = (editForm.name ?? activeContact.name).trim() || activeContact.name;
-    const rawCompany = (editForm.company ?? activeContact.company).trim() || 'Enterprise';
-
-    const nameChanged = rawName !== activeContact.name;
-    const companyChanged = rawCompany !== activeContact.company;
-    const wereMatched =
-      activeContact.name.trim().toLowerCase() === activeContact.company.trim().toLowerCase() ||
-      activeContact.company === 'Enterprise' ||
-      activeContact.company === 'Inbound Enterprise Lead';
-
-    // If Name & Company previously matched (e.g. ALPHABET / ALPHABET) and the user changed one,
-    // keep both aligned so the customer card and CRM card stay 100% in sync.
-    let finalName = rawName;
-    let finalCompany = rawCompany;
-    if (nameChanged && !companyChanged && wereMatched) {
-      finalCompany = rawName;
-    } else if (companyChanged && !nameChanged && activeContact.name.trim().toLowerCase() === activeContact.company.trim().toLowerCase()) {
-      finalName = rawCompany;
-    }
+    const finalName = (editForm.name ?? activeContact.name).trim() || activeContact.name;
+    const finalCompany = (editForm.company ?? activeContact.company).trim() || 'Enterprise';
 
     const updated: ContactRecord = {
       ...activeContact,
@@ -851,39 +844,37 @@ export const ContactsApp: React.FC = () => {
       {/* ===================================================================== */}
       {/* FULL CONTACT 360 WORKSPACE MODAL */}
       {/* ===================================================================== */}
-      {activeContact && (
-        <div
-          onClick={() => setActiveContact(null)}
-          className="fixed inset-0 z-50 flex items-start justify-center p-3 sm:p-6 pt-6 sm:pt-10 pb-12 bg-slate-950/85 backdrop-blur-md animate-fade-in overflow-y-auto"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="max-w-4xl w-full p-5 sm:p-7 rounded-2xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl space-y-5 shadow-cyan-950/40 relative"
-          >
+      <EnterpriseModal
+        open={Boolean(activeContact)}
+        onClose={() => setActiveContact(null)}
+        maxWidthClass="max-w-4xl"
+      >
+        {activeContact && (
+          <>
             {/* Header */}
-            <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-slate-800">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-12 h-12 rounded-xl bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 font-bold text-sm flex items-center justify-center shrink-0">
+            <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/[0.07]">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-400/25 text-cyan-300 font-bold text-sm flex items-center justify-center shrink-0 ring-1 ring-white/10">
                   {activeContact.name.split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase()}
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2 flex-wrap">
+                  <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2 flex-wrap tracking-tight">
                     <span className="truncate">{activeContact.name}</span>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 border border-slate-700">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-white/[0.05] text-slate-300 border border-white/[0.08]">
                       {activeContact.category}
                     </span>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 uppercase">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-400/25 uppercase">
                       {activeContact.source || 'manual'}
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-400 font-mono truncate mt-0.5">
-                    {activeContact.title} • {activeContact.company}
+                  <p className="text-xs text-slate-400 truncate mt-0.5">
+                    {activeContact.title} • <span className="text-slate-200 font-medium">{activeContact.company}</span>
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setActiveContact(null)}
-                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+                className="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-white/[0.06] transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -891,32 +882,32 @@ export const ContactsApp: React.FC = () => {
 
             {/* Live Financial & Operational Strip */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                <span className="text-[10px] font-mono text-slate-400 uppercase block">CRM Pipeline</span>
+              <div className={`p-3 ${PORTAL_INSET}`}>
+                <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wider block">CRM Pipeline</span>
                 <span className="text-sm font-bold text-teal-300 font-mono mt-0.5 block">
                   {activePipelineTotal > 0 ? formatDealUsd(activePipelineTotal) : `${activeDeals.length} Deals`}
                 </span>
               </div>
-              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                <span className="text-[10px] font-mono text-slate-400 uppercase block">Income (Inflow)</span>
+              <div className={`p-3 ${PORTAL_INSET}`}>
+                <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wider block">Income (Inflow)</span>
                 <span className="text-sm font-bold text-emerald-400 font-mono mt-0.5 block">
                   +{formatDealUsd(activeInflow)}
                 </span>
               </div>
-              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                <span className="text-[10px] font-mono text-slate-400 uppercase block">Expenses</span>
+              <div className={`p-3 ${PORTAL_INSET}`}>
+                <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wider block">Expenses</span>
                 <span className="text-sm font-bold text-rose-400 font-mono mt-0.5 block">
                   -{formatDealUsd(activeOutflow)}
                 </span>
               </div>
-              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                <span className="text-[10px] font-mono text-slate-400 uppercase block">Net Profit</span>
+              <div className={`p-3 ${PORTAL_INSET}`}>
+                <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wider block">Net Profit</span>
                 <span className={`text-sm font-bold font-mono mt-0.5 block ${activeNetProfit >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
                   {activeNetProfit >= 0 ? '+' : ''}{formatDealUsd(activeNetProfit)}
                 </span>
               </div>
-              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 col-span-2 sm:col-span-1">
-                <span className="text-[10px] font-mono text-slate-400 uppercase block">Team / Docs / Tasks</span>
+              <div className={`p-3 ${PORTAL_INSET} col-span-2 sm:col-span-1`}>
+                <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wider block">Team / Docs / Tasks</span>
                 <span className="text-sm font-bold text-white font-mono mt-0.5 block">
                   {activeAssignments.length} / {activeDocs.length} / {activeTasks.length}
                 </span>
@@ -924,7 +915,7 @@ export const ContactsApp: React.FC = () => {
             </div>
 
             {/* Navigation Tabs */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 border-b border-slate-800">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 border-b border-white/[0.07]">
               {([
                 { id: 'overview', label: `Overview & Team (${activeAssignments.length})`, icon: Users },
                 { id: 'deals', label: `CRM Deals (${activeDeals.length})`, icon: Briefcase },
@@ -941,8 +932,8 @@ export const ContactsApp: React.FC = () => {
                     onClick={() => setActiveTab(tab.id)}
                     className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                       isActive
-                        ? 'bg-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
-                        : 'text-slate-400 hover:text-white bg-slate-950/60 border border-slate-800/80'
+                        ? 'bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
+                        : 'text-slate-400 hover:text-white bg-white/[0.03] border border-white/[0.07]'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -957,72 +948,72 @@ export const ContactsApp: React.FC = () => {
               <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
                 <form
                   onSubmit={handleSaveContactEdits}
-                  className="lg:col-span-3 space-y-3 p-4 rounded-2xl bg-[#0e1724] border border-[#1c293d]"
+                  className={`lg:col-span-3 space-y-3.5 p-4 sm:p-5 ${PORTAL_INSET}`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       Customer Profile Details
                     </span>
                     {editSaved && (
-                      <span className="text-xs font-mono text-emerald-400 flex items-center gap-1">
-                        <Check className="w-3.5 h-3.5" /> Saved
+                      <span className="text-xs font-medium text-emerald-400 flex items-center gap-1">
+                        <Check className="w-3.5 h-3.5" /> Synced Across Portal
                       </span>
                     )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">Full Name</label>
+                      <label className={PORTAL_LABEL}>1. Contact Name</label>
                       <input
                         type="text"
                         required
                         value={editForm.name ?? ''}
                         onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                        className={PORTAL_INPUT}
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">Company</label>
+                      <label className={PORTAL_LABEL}>2. Company Name</label>
                       <input
                         type="text"
                         value={editForm.company ?? ''}
                         onChange={(e) => setEditForm((f) => ({ ...f, company: e.target.value }))}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                        className={PORTAL_INPUT}
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">Email</label>
+                      <label className={PORTAL_LABEL}>Email</label>
                       <input
                         type="email"
                         value={editForm.email ?? ''}
                         onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                        className={`${PORTAL_INPUT} font-mono`}
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">Phone / WhatsApp</label>
+                      <label className={PORTAL_LABEL}>Phone / WhatsApp</label>
                       <input
                         type="text"
                         value={editForm.phone ?? ''}
                         onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                        className={`${PORTAL_INPUT} font-mono`}
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">Title / Role</label>
+                      <label className={PORTAL_LABEL}>Title / Role</label>
                       <input
                         type="text"
                         value={editForm.title ?? ''}
                         onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                        className={PORTAL_INPUT}
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">Category</label>
+                      <label className={PORTAL_LABEL}>Category</label>
                       <select
                         value={editForm.category ?? 'Client'}
                         onChange={(e) => setEditForm((f) => ({ ...f, category: e.target.value as ContactCategory }))}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                        className={PORTAL_SELECT}
                       >
                         <option value="Client">Client</option>
                         <option value="Investor / Board">Investor / Board</option>
@@ -1033,30 +1024,28 @@ export const ContactsApp: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">Profile Notes</label>
+                    <label className={PORTAL_LABEL}>Profile Notes</label>
                     <textarea
                       rows={2}
                       value={editForm.notes ?? ''}
                       onChange={(e) => setEditForm((f) => ({ ...f, notes: e.target.value }))}
                       placeholder="Client requirements, communication preferences..."
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500 resize-none"
+                      className={`${PORTAL_INPUT} resize-none`}
                     />
                   </div>
 
-                  <div className="flex justify-end">
-                    <button
-                      type="submit"
-                      className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer"
-                    >
-                      Save Profile
+                  <div className="flex justify-end pt-1">
+                    <button type="submit" className={PORTAL_BTN_PRIMARY}>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Save Profile</span>
                     </button>
                   </div>
                 </form>
 
                 {/* Team Assignment Panel */}
-                <div className="lg:col-span-2 space-y-3 p-4 rounded-2xl bg-[#0e1724] border border-[#1c293d] flex flex-col justify-between">
+                <div className={`lg:col-span-2 space-y-3 p-4 sm:p-5 ${PORTAL_INSET} flex flex-col justify-between`}>
                   <div className="space-y-3">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold flex items-center gap-1.5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                       <UserPlus className="w-3.5 h-3.5 text-amber-400" />
                       <span>Assigned Team ({activeAssignments.length})</span>
                     </span>
@@ -1065,7 +1054,7 @@ export const ContactsApp: React.FC = () => {
                       <select
                         value={assignMemberId}
                         onChange={(e) => setAssignMemberId(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                        className={PORTAL_SELECT}
                       >
                         {teamRoster.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -1078,7 +1067,7 @@ export const ContactsApp: React.FC = () => {
                         <select
                           value={assignRoleLabel}
                           onChange={(e) => setAssignRoleLabel(e.target.value)}
-                          className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                          className={`${PORTAL_SELECT} flex-1`}
                         >
                           {TEAM_ROLES.map((r) => (
                             <option key={r} value={r}>{r}</option>
@@ -1086,7 +1075,7 @@ export const ContactsApp: React.FC = () => {
                         </select>
                         <button
                           type="submit"
-                          className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer shrink-0"
+                          className="px-3.5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs cursor-pointer shrink-0 transition-all"
                         >
                           Assign
                         </button>
@@ -1095,14 +1084,14 @@ export const ContactsApp: React.FC = () => {
 
                     <div className="space-y-2 max-h-56 overflow-y-auto pt-1">
                       {activeAssignments.length === 0 ? (
-                        <div className="p-3 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-[11px] font-mono text-slate-500">
+                        <div className="p-3 rounded-xl bg-white/[0.02] border border-dashed border-white/[0.08] text-[11px] font-mono text-slate-500">
                           No team members assigned to this customer yet.
                         </div>
                       ) : (
                         activeAssignments.map((a) => (
                           <div
                             key={a.id}
-                            className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between gap-2"
+                            className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
                               <span className="text-xs font-bold text-white block truncate">{a.userName}</span>
@@ -1452,134 +1441,125 @@ export const ContactsApp: React.FC = () => {
                 )}
               </div>
             )}
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </EnterpriseModal>
 
       {/* Add Contact Modal */}
-      {isAddModalOpen && (
-        <div
-          onClick={() => setIsAddModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-10 sm:pt-16 pb-12 bg-slate-950/85 backdrop-blur-md animate-fade-in overflow-y-auto"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="max-w-md w-full p-6 sm:p-7 rounded-2xl bg-[#090f1a] border border-[#1f2d40] shadow-2xl space-y-5 shadow-cyan-950/40 relative"
+      <EnterpriseModal
+        open={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        maxWidthClass="max-w-md"
+      >
+        <div className="flex items-center justify-between pb-3.5 border-b border-white/[0.07]">
+          <h3 className="text-base font-bold text-white flex items-center gap-2 tracking-tight">
+            <Plus className="w-4 h-4 text-cyan-400" />
+            Add New Contact
+          </h3>
+          <button
+            onClick={() => setIsAddModalOpen(false)}
+            className="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-white/[0.06] cursor-pointer"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Plus className="w-4 h-4 text-cyan-400" />
-                Add New Contact
-              </h3>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-500 hover:text-white p-1 text-xs cursor-pointer"
-              >
-                ✕
-              </button>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleCreateContact} className="space-y-3.5">
+          <div>
+            <label className={PORTAL_LABEL}>1. Contact Name *</label>
+            <input
+              type="text"
+              required
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="e.g. David Vance"
+              className={PORTAL_INPUT}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={PORTAL_LABEL}>2. Company Name</label>
+              <input
+                type="text"
+                value={newCompany}
+                onChange={(e) => setNewCompany(e.target.value)}
+                placeholder="e.g. Acme Cloud Corp"
+                className={PORTAL_INPUT}
+              />
             </div>
 
-            <form onSubmit={handleCreateContact} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="e.g. David Vance"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Job Title</label>
-                <input
-                  type="text"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g. Chief Technology Officer"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Company / Organization</label>
-                <input
-                  type="text"
-                  value={newCompany}
-                  onChange={(e) => setNewCompany(e.target.value)}
-                  placeholder="e.g. Acme Cloud Corp"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Email</label>
-                <input
-                  type="email"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="dvance@acme.com"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500 font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Phone / WhatsApp Number</label>
-                <input
-                  type="text"
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder="+91 98765 43210"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500 font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Category</label>
-                <select
-                  value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value as ContactCategory)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
-                >
-                  <option value="Client">Client</option>
-                  <option value="Investor / Board">Investor / Board</option>
-                  <option value="Vendor">Vendor</option>
-                  <option value="Partner">Partner</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Notes</label>
-                <textarea
-                  rows={2}
-                  value={newNotes}
-                  onChange={(e) => setNewNotes(e.target.value)}
-                  placeholder="Optional customer notes..."
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500 resize-none"
-                />
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs shadow-lg shadow-cyan-500/20 cursor-pointer"
-                >
-                  Save Contact
-                </button>
-              </div>
-            </form>
+            <div>
+              <label className={PORTAL_LABEL}>Job Title</label>
+              <input
+                type="text"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="e.g. CTO"
+                className={PORTAL_INPUT}
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={PORTAL_LABEL}>Email</label>
+              <input
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="dvance@acme.com"
+                className={`${PORTAL_INPUT} font-mono`}
+              />
+            </div>
+
+            <div>
+              <label className={PORTAL_LABEL}>Phone / WhatsApp</label>
+              <input
+                type="text"
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value)}
+                placeholder="+91 98765 43210"
+                className={`${PORTAL_INPUT} font-mono`}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className={PORTAL_LABEL}>Category</label>
+            <select
+              value={newCategory}
+              onChange={(e) => setNewCategory(e.target.value as ContactCategory)}
+              className={PORTAL_SELECT}
+            >
+              <option value="Client">Client</option>
+              <option value="Investor / Board">Investor / Board</option>
+              <option value="Vendor">Vendor</option>
+              <option value="Partner">Partner</option>
+            </select>
+          </div>
+
+          <div>
+            <label className={PORTAL_LABEL}>Notes</label>
+            <textarea
+              rows={2}
+              value={newNotes}
+              onChange={(e) => setNewNotes(e.target.value)}
+              placeholder="Optional customer notes..."
+              className={`${PORTAL_INPUT} resize-none`}
+            />
+          </div>
+
+          <div className="pt-2 border-t border-white/[0.07] flex items-center justify-end gap-2.5">
+            <button type="button" onClick={() => setIsAddModalOpen(false)} className={PORTAL_BTN_SECONDARY}>
+              Cancel
+            </button>
+            <button type="submit" className={PORTAL_BTN_PRIMARY}>
+              Save Contact
+            </button>
+          </div>
+        </form>
+      </EnterpriseModal>
     </div>
   );
 };

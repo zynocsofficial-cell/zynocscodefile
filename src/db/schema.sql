@@ -89,6 +89,8 @@ CREATE TABLE IF NOT EXISTS contacts (
 CREATE TABLE IF NOT EXISTS crm_deals (
     id VARCHAR(100) PRIMARY KEY,
     contact_id VARCHAR(100),
+    contact_name VARCHAR(255),
+    contact_email VARCHAR(255),
     company VARCHAR(255) NOT NULL,
     title VARCHAR(500) NOT NULL,
     mobile_number VARCHAR(50),

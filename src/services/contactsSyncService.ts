@@ -324,11 +324,12 @@ export function propagateContactToLinkedRecords(
 }
 
 /**
- * Updates the linked Contact record when a CRM deal's company/client name or mobile number is edited,
- * then propagates that name change across Contacts, other Deals, and Accounts.
+ * Updates the linked Contact record when a CRM deal's Contact Name, Company Name, or Mobile number is edited.
+ * Keeps Contact Name (`name`) and Company Name (`company`) strictly independent across Contacts and CRM.
  */
 export async function syncContactFromDealEdit(params: {
   contactId?: string;
+  nextContactName?: string;
   prevCompany: string;
   nextCompany: string;
   nextMobile?: string;
@@ -345,19 +346,13 @@ export async function syncContactFromDealEdit(params: {
 
   if (!target) return undefined;
 
-  const prevCompNorm = (params.prevCompany || '').trim().toLowerCase();
-  const curNameNorm = (target.name || '').trim().toLowerCase();
-  const curCompNorm = (target.company || '').trim().toLowerCase();
-
-  // If the contact's name was equal to the previous company/deal name (e.g. ALPHABET / ALPHABET),
-  // rename contact.name too so it updates everywhere in Contacts, Documents, and Tasks.
-  const shouldRenameContactPerson =
-    Boolean(curNameNorm) && (curNameNorm === prevCompNorm || curNameNorm === curCompNorm);
+  const cleanContactName = (params.nextContactName || '').trim();
+  const cleanCompany = (params.nextCompany || '').trim();
 
   const updatedContact: ContactRecord = {
     ...target,
-    name: shouldRenameContactPerson ? params.nextCompany : target.name,
-    company: params.nextCompany,
+    name: cleanContactName || target.name,
+    company: cleanCompany || target.company,
     phone: params.nextMobile ? params.nextMobile : target.phone,
     updatedAt: new Date().toISOString()
   };
